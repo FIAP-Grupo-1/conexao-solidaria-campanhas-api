@@ -31,4 +31,9 @@
     <ProjectReference Include="../../src/ConexaoSolidaria.API/ConexaoSolidaria.API.csproj" />
   </ItemGroup>
 
+  <!-- Os testes leem o contrato publicado, não cópias dele. -->
+  <ItemGroup>
+    <None Include="../../docs/exemplos/doacao-recebida.json" Link="docs/exemplos/doacao-recebida.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
