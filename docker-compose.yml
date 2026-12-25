@@ -1,0 +1,58 @@
+name: conexao-solidaria
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: conexao_solidaria
+      POSTGRES_USER: conexao_solidaria
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env (copie de .env.example)}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U conexao_solidaria -d conexao_solidaria"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4.3-management-alpine
+    hostname: rabbitmq   # fixo: o RabbitMQ guarda os dados numa pasta com o nome do host
+    environment:
+      RABBITMQ_DEFAULT_USER: conexao_solidaria
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?defina RABBITMQ_PASSWORD no .env (copie de .env.example)}
+    ports:
+      - "127.0.0.1:${RABBITMQ_PORT:-5673}:5672"
+      - "127.0.0.1:${RABBITMQ_UI_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  api:
+    image: conexao-solidaria-campanhas-api:local
+    build:
+      context: .
+      dockerfile: src/ConexaoSolidaria.API/Dockerfile
+    environment:
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=conexao_solidaria;Username=conexao_solidaria;Password=${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      RabbitMq__Host: rabbitmq
+      RabbitMq__Username: conexao_solidaria
+      RabbitMq__Password: ${RABBITMQ_PASSWORD:?defina RABBITMQ_PASSWORD no .env}
+      Swagger__Enabled: "true"
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_started
+
+volumes:
+  postgres_data:
+  rabbitmq_data:
