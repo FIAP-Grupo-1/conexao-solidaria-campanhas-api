@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- Cobertura: só mede com -p:CollectCoverage=true. O mínimo vale para cada projeto, não para a média. -->
+  <PropertyGroup>
+    <Include>[ConexaoSolidaria.Domain]*,[ConexaoSolidaria.Application]*</Include>
+    <Threshold>80</Threshold>
+    <ThresholdType>line</ThresholdType>
+    <ThresholdStat>minimum</ThresholdStat>
+    <CoverletOutput>$(MSBuildProjectDirectory)/TestResults/</CoverletOutput>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Shouldly" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.msbuild" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NetArchTest.Rules" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/ConexaoSolidaria.API/ConexaoSolidaria.API.csproj" />
+  </ItemGroup>
+
+  <!-- Os testes leem o contrato publicado, não cópias dele. -->
+  <ItemGroup>
+    <None Include="../../docs/contrato-doacao-recebida.md" Link="docs/contrato-doacao-recebida.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/exemplos/doacao-recebida.json" Link="docs/exemplos/doacao-recebida.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

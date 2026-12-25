@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ConexaoSolidaria.API/ConexaoSolidaria.API.csproj" />
+    <Project Path="src/ConexaoSolidaria.Application/ConexaoSolidaria.Application.csproj" />
+    <Project Path="src/ConexaoSolidaria.Domain/ConexaoSolidaria.Domain.csproj" />
+    <Project Path="src/ConexaoSolidaria.Infrastructure/ConexaoSolidaria.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ConexaoSolidaria.IntegrationTests/ConexaoSolidaria.IntegrationTests.csproj" />
+    <Project Path="tests/ConexaoSolidaria.UnitTests/ConexaoSolidaria.UnitTests.csproj" />
+  </Folder>
+</Solution>

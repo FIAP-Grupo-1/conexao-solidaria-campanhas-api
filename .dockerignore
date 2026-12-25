@@ -1,0 +1,15 @@
+.git
+.dev
+.env*
+**/bin
+**/obj
+tests
+docs
+.vs
+.idea
+**/.env*
+**/secrets.json
+**/appsettings.*.local.json
+**/*.pfx
+**/*.pem
+**/*.key
