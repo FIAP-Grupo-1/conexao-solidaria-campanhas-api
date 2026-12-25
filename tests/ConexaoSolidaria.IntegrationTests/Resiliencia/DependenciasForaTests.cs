@@ -43,6 +43,27 @@ public sealed class DependenciasForaTests(ResilienciaFixture ambiente)
         // Banco volta sem reiniciar a API.
         await ambiente.Postgres.StartAsync();
         await EsperarReadyAsync(HttpStatusCode.OK);
+
+        // Banco travado: a conexão não é recusada, só fica sem resposta. Quem encerra a espera é o limite da API.
+        await ambiente.Postgres.PauseAsync();
+        try
+        {
+            // A primeira chamada usa a conexão que já está no pool; as seguintes precisam abrir outra.
+            for (var chamada = 1; chamada <= 3; chamada++)
+            {
+                relogio.Restart();
+                (await ObterStatusAsync("/health/ready")).ShouldBe(HttpStatusCode.ServiceUnavailable);
+                relogio.Elapsed.ShouldBeLessThanOrEqualTo(LimiteDaResposta, $"chamada {chamada} com o banco pausado");
+            }
+
+            (await ObterStatusAsync("/health/live")).ShouldBe(HttpStatusCode.OK);
+        }
+        finally
+        {
+            await ambiente.Postgres.UnpauseAsync();
+        }
+
+        await EsperarReadyAsync(HttpStatusCode.OK);
     }
 
     private Task EsperarReadyAsync(HttpStatusCode esperado) =>
