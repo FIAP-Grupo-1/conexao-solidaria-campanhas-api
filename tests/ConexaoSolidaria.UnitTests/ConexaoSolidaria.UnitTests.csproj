@@ -33,6 +33,7 @@
 
   <!-- Os testes leem o contrato publicado, não cópias dele. -->
   <ItemGroup>
+    <None Include="../../docs/contrato-doacao-recebida.md" Link="docs/contrato-doacao-recebida.md" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/exemplos/doacao-recebida.json" Link="docs/exemplos/doacao-recebida.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
