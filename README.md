@@ -21,6 +21,9 @@ docker compose up -d --build
 A API aplica as migrations e declara as filas ao subir. Com o PostgreSQL parado, `ready` responde 503 e `live` continua
 em 200. O RabbitMQ parado não afeta nenhum dos dois.
 
+Na primeira subida com o banco vazio, o log traz um `Error` do EF Core (evento 20102, consulta a
+`__EFMigrationsHistory`, que ainda não existe). É esperado se depois vier `Migrations aplicadas`.
+
 Para parar: `docker compose down`. Os dados ficam nos volumes.
 
 ## Testes
