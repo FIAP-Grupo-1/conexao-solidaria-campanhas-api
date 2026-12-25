@@ -23,4 +23,9 @@
     <ProjectReference Include="../../src/ConexaoSolidaria.API/ConexaoSolidaria.API.csproj" />
   </ItemGroup>
 
+  <!-- O teste executa o SQL do contrato publicado, não uma cópia dele. -->
+  <ItemGroup>
+    <None Include="../../docs/contrato-doacao-recebida.md" Link="docs/contrato-doacao-recebida.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
