@@ -59,6 +59,31 @@ public sealed class ConfiguracaoObrigatoriaTests
             .ShouldBe([typeof(MigracoesHostedService), typeof(TopologiaHostedService)]);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("porta-invalida")]
+    [InlineData("0")]
+    [InlineData("-1")]
+    [InlineData("65536")]
+    [InlineData("5672.5")]
+    public void AddInfrastructure_QuandoPortaDoRabbitMqInvalida_DeveLancarCitandoSoAVariavel(string porta)
+    {
+        var configuracao = Montar(new Dictionary<string, string?>(Completa) { ["RabbitMq:Port"] = porta });
+
+        var erro = Should.Throw<InvalidOperationException>(() => new ServiceCollection().AddInfrastructure(configuracao));
+
+        erro.Message.ShouldBe(
+            "Configuração inválida: a variável de ambiente RabbitMq__Port deve ser um número inteiro de 1 a 65535.");
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("5672")]
+    [InlineData("65535")]
+    public void AddInfrastructure_QuandoPortaDoRabbitMqValida_NaoDeveLancar(string porta) =>
+        Should.NotThrow(() => new ServiceCollection().AddInfrastructure(
+            Montar(new Dictionary<string, string?>(Completa) { ["RabbitMq:Port"] = porta })));
+
     private static IConfiguration Montar(Dictionary<string, string?> valores) =>
         new ConfigurationBuilder().AddInMemoryCollection(valores).Build();
 }
