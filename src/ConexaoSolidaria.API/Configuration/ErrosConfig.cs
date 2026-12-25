@@ -8,6 +8,7 @@ public static class ErrosConfig
         services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
         services.AddExceptionHandler<GlobalExceptionHandler>();
         services.AddProblemDetails(options => options.CustomizeProblemDetails = Personalizar);
+        services.AddSingleton<IProblemDetailsWriter, ProblemDetailsJsonWriter>();
         return services;
     }
 
