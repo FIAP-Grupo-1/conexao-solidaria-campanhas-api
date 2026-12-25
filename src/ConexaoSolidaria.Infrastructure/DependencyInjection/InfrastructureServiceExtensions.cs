@@ -1,3 +1,4 @@
+using ConexaoSolidaria.Infrastructure.Campanhas.Mensageria;
 using ConexaoSolidaria.Infrastructure.Compartilhado.Mensageria;
 using ConexaoSolidaria.Infrastructure.Compartilhado.Persistencia;
 using Microsoft.Extensions.Configuration;
@@ -30,6 +31,7 @@ public static class InfrastructureServiceExtensions
     private static void AdicionarMensageria(IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<RabbitMqOptions>(configuration.GetSection(RabbitMqOptions.SectionName));
+        services.AddHostedService<TopologiaHostedService>();
     }
 
     private static string ExigirConfiguracao(IConfiguration configuration, string chave)

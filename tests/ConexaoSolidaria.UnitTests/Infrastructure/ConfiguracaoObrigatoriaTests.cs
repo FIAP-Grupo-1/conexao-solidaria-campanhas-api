@@ -1,6 +1,9 @@
+using ConexaoSolidaria.Infrastructure.Campanhas.Mensageria;
+using ConexaoSolidaria.Infrastructure.Compartilhado.Persistencia;
 using ConexaoSolidaria.Infrastructure.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace ConexaoSolidaria.UnitTests.Infrastructure;
 
@@ -45,6 +48,16 @@ public sealed class ConfiguracaoObrigatoriaTests
     [Fact]
     public void AddInfrastructure_QuandoConfiguracaoCompleta_NaoDeveLancar() =>
         Should.NotThrow(() => new ServiceCollection().AddInfrastructure(Montar(Completa)));
+
+    [Fact]
+    public void AddInfrastructure_QuandoConfiguracaoCompleta_DeveRegistrarMigracoesETopologia()
+    {
+        var services = new ServiceCollection().AddInfrastructure(Montar(Completa));
+
+        services.Where(servico => servico.ServiceType == typeof(IHostedService))
+            .Select(servico => servico.ImplementationType)
+            .ShouldBe([typeof(MigracoesHostedService), typeof(TopologiaHostedService)]);
+    }
 
     private static IConfiguration Montar(Dictionary<string, string?> valores) =>
         new ConfigurationBuilder().AddInMemoryCollection(valores).Build();
