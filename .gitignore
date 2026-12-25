@@ -1,0 +1,33 @@
+## .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+.idea/
+TestResults/
+coverage*/
+*.coverage
+*.cobertura.xml
+artifacts/
+
+## Segredos e ambiente — nunca commitar
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+secrets.json
+*.pfx
+*.pem
+*.key
+
+## Infra
+.terraform/
+terraform.tfstate*
+*.tfvars
+!example.tfvars
+.aws-sam/
+
+## SO
+.DS_Store
+Thumbs.db
