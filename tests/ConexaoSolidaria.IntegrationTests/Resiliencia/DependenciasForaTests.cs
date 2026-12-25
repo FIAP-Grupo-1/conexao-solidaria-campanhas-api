@@ -1,11 +1,14 @@
 using System.Diagnostics;
 using System.Net;
+using ConexaoSolidaria.Infrastructure.Compartilhado.Persistencia;
 using ConexaoSolidaria.IntegrationTests.Infra;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Serilog.Core;
 using Serilog.Events;
+using Testcontainers.PostgreSql;
 using Testcontainers.RabbitMq;
 
 namespace ConexaoSolidaria.IntegrationTests.Resiliencia;
@@ -52,7 +55,10 @@ public sealed class DependenciasForaTests(ResilienciaFixture ambiente)
     }
 }
 
-/// <summary>Parada da API com o broker conectado. Broker próprio, para contar só as conexões dela.</summary>
+/// <summary>
+/// Parada da API com o broker conectado. Broker próprio, para contar só as conexões dela. O banco fica no ar e já
+/// migrado: fora do ar ou vazio, o EF Core registra erros de migration que nada têm a ver com a parada.
+/// </summary>
 public sealed class ParadaComBrokerConectadoTests : IAsyncLifetime
 {
     private const string NomeDaConexao = "conexao-solidaria-campanhas-api";
@@ -62,27 +68,42 @@ public sealed class ParadaComBrokerConectadoTests : IAsyncLifetime
 
     private readonly string _senha = Guid.NewGuid().ToString("N");
     private readonly LogsColetados _logs = new();
+    private readonly PostgreSqlContainer _postgres;
     private readonly RabbitMqContainer _rabbitMq;
 
-    public ParadaComBrokerConectadoTests() =>
+    public ParadaComBrokerConectadoTests()
+    {
+        _postgres = new PostgreSqlBuilder("postgres:17-alpine")
+            .WithPassword(_senha)
+            .Build();
         _rabbitMq = new RabbitMqBuilder("rabbitmq:4.3-management-alpine")
             .WithUsername("teste")
             .WithPassword(_senha)
             .Build();
+    }
 
-    public Task InitializeAsync() => _rabbitMq.StartAsync();
+    public async Task InitializeAsync()
+    {
+        await Task.WhenAll(_postgres.StartAsync(), _rabbitMq.StartAsync());
 
-    public async Task DisposeAsync() => await _rabbitMq.DisposeAsync();
+        var opcoes = new DbContextOptionsBuilder<AppDbContext>();
+        AppDbContext.Configurar(opcoes, _postgres.GetConnectionString());
+        await using var contexto = new AppDbContext(opcoes.Options);
+        await contexto.Database.MigrateAsync();
+    }
+
+    public async Task DisposeAsync()
+    {
+        await _postgres.DisposeAsync();
+        await _rabbitMq.DisposeAsync();
+    }
 
     [Fact]
     public async Task StopAsync_QuandoBrokerConectado_DevePararSemErroEFecharAConexao()
     {
         await using var api = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
-            // O banco não entra neste cenário: a porta 1 não tem ninguém escutando.
-            builder.UseSetting(
-                "ConnectionStrings:DefaultConnection",
-                $"Host=127.0.0.1;Port=1;Database=parada;Username=teste;Password={_senha}");
+            builder.UseSetting("ConnectionStrings:DefaultConnection", _postgres.GetConnectionString());
             builder.UseSetting("RabbitMq:Host", _rabbitMq.Hostname);
             builder.UseSetting("RabbitMq:Port", _rabbitMq.GetMappedPublicPort(5672).ToString());
             builder.UseSetting("RabbitMq:Username", "teste");
@@ -90,10 +111,8 @@ public sealed class ParadaComBrokerConectadoTests : IAsyncLifetime
             builder.ConfigureServices(services => services.AddSingleton<ILogEventSink>(_logs));
         });
         var host = api.Services.GetRequiredService<IHost>();
-        await Esperar.AteAsync(
-            () => Task.FromResult(_logs.Eventos.Any(evento =>
-                evento.MessageTemplate.Text == "Topologia do RabbitMQ declarada")),
-            Limite);
+        await EsperarLogAsync("Migrations aplicadas");
+        await EsperarLogAsync("Topologia do RabbitMQ declarada");
         (await ListarConexoesAsync()).ShouldContain(NomeDaConexao);
 
         var relogio = Stopwatch.StartNew();
@@ -103,8 +122,16 @@ public sealed class ParadaComBrokerConectadoTests : IAsyncLifetime
         await Esperar.AteAsync(
             async () => !(await ListarConexoesAsync()).Contains(NomeDaConexao),
             LimiteDaParada);
-        _logs.Eventos.ShouldNotContain(evento => evento.Level >= LogEventLevel.Error);
+        _logs.Eventos
+            .Where(evento => evento.Level >= LogEventLevel.Error)
+            .Select(evento => $"{evento.RenderMessage()} {evento.Exception}")
+            .ShouldBeEmpty();
     }
+
+    private Task EsperarLogAsync(string mensagem) =>
+        Esperar.AteAsync(
+            () => Task.FromResult(_logs.Eventos.Any(evento => evento.MessageTemplate.Text == mensagem)),
+            Limite);
 
     private async Task<string> ListarConexoesAsync()
     {
