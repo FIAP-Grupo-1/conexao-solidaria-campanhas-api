@@ -81,7 +81,8 @@ Exemplo com dados fictícios, idêntico a [`exemplos/doacao-recebida.json`](exem
 - **O limite 5 conta falhas, não entregas:** a mensagem é entregue até 6 vezes e vai para a DLQ na 6ª falha. Queda do
   Worker com a mensagem sem confirmação também conta.
 - **`reject` devolve na hora.** Sem espera, as 6 entregas acabam em instantes e uma queda curta do banco manda doação boa
-  para a DLQ. Espere antes do `reject`, conforme o header `x-delivery-count` (ausente = 0): 1, 2, 4, 8 e 16 s.
+  para a DLQ. Espere antes do `reject`, conforme o header `x-delivery-count` (ausente = 0): 1, 2, 4, 8 e 16 s. Com o valor 5
+  (última entrega), rejeite sem esperar.
 
 ## 5. Banco
 
