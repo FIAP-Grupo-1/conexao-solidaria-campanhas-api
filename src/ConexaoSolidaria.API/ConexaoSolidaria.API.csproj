@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <UserSecretsId>conexao-solidaria-campanhas-api</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Serilog.AspNetCore" />
+    <PackageReference Include="Swashbuckle.AspNetCore" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ConexaoSolidaria.IntegrationTests" />
+    <InternalsVisibleTo Include="ConexaoSolidaria.UnitTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../ConexaoSolidaria.Infrastructure/ConexaoSolidaria.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>
