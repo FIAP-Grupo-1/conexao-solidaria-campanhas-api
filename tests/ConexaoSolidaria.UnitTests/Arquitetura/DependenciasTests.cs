@@ -45,6 +45,30 @@ public sealed class DependenciasTests
         Types.InAssembly(Infraestrutura).ShouldNot().HaveDependencyOnAny("RabbitMQ").GetResult()
             .IsSuccessful.ShouldBeFalse();
 
+    /// <summary>Exige tipos na combinação: sem eles, a regra passaria sem verificar nada.</summary>
+    [Theory]
+    [InlineData("Domain", "Identidade", "Campanhas")]
+    [InlineData("Domain", "Compartilhado", "Identidade", "Campanhas")]
+    [InlineData("Application", "Identidade", "Campanhas")]
+    [InlineData("Application", "Campanhas", "Identidade")]
+    [InlineData("Infrastructure", "Identidade", "Campanhas")]
+    [InlineData("Infrastructure", "Campanhas", "Identidade")]
+    [InlineData("Infrastructure", "Compartilhado", "Identidade", "Campanhas")]
+    public void Modulo_QuandoCompilado_NaoDeveDependerDosModulosProibidos(
+        string camada, string modulo, params string[] proibidos)
+    {
+        var assembly = new[] { Dominio, Aplicacao, Infraestrutura }
+            .Single(item => item.GetName().Name == $"ConexaoSolidaria.{camada}");
+        var tipos = Types.InAssembly(assembly).That().ResideInNamespaceStartingWith($"ConexaoSolidaria.{camada}.{modulo}");
+        var namespacesProibidos = proibidos
+            .SelectMany(proibido => new[] { "Domain", "Application", "Infrastructure" }
+                .Select(origem => $"ConexaoSolidaria.{origem}.{proibido}"))
+            .ToArray();
+
+        tipos.GetTypes().ShouldNotBeEmpty();
+        (tipos.ShouldNot().HaveDependencyOnAny(namespacesProibidos).GetResult().FailingTypeNames ?? []).ShouldBeEmpty();
+    }
+
     private static void DeveIgnorar(Assembly assembly, params string[] proibidas)
     {
         Types.InAssembly(assembly).GetTypes().ShouldNotBeEmpty();
