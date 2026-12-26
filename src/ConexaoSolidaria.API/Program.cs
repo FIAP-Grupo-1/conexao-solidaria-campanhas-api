@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization;
 using ConexaoSolidaria.API.Campanhas;
 using ConexaoSolidaria.API.Configuration;
 using ConexaoSolidaria.API.Identidade;
@@ -13,8 +12,7 @@ builder.WebHost.ConfigureKestrel(options =>
     options.Limits.MaxRequestBodySize = 64 * 1024;
 });
 builder.AddSerilogConfig();
-builder.Services.ConfigureHttpJsonOptions(options =>
-    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddJsonConfig();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddIdentidade();
 builder.Services.AddCampanhas();
