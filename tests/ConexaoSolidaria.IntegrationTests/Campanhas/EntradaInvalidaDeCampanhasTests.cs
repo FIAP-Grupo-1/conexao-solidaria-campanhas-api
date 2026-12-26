@@ -11,6 +11,9 @@ public sealed class EntradaInvalidaDeCampanhasTests(ApiSemDependencias api) : IC
     private const string Titulo = "O título deve ter de 3 a 150 caracteres, sem caracteres de controle.";
     private const string Status = "O status deve ser Ativa, Concluida ou Cancelada.";
 
+    private const string Fuso =
+        "Informe as datas com hora e fuso, como 2027-01-31T23:59:59-03:00 ou 2027-02-01T02:59:59Z.";
+
     private const string Descricao =
         "A descrição deve ter de 1 a 2000 caracteres e, entre os de controle, só aceita quebra de linha e tabulação.";
 
@@ -32,6 +35,18 @@ public sealed class EntradaInvalidaDeCampanhasTests(ApiSemDependencias api) : IC
         { "descricao", "\"abc\\ud800\"", Ilegivel },
         { "dataInicio", "\"2100-01-01T00:00:01Z\"", "A data de término não pode ser anterior à data de início." },
         { "dataFim", "\"2026-01-02T00:00:00Z\"", "A data de término não pode estar no passado." },
+        { "dataInicio", "\"2027-01-31T23:59:59\"", Fuso },
+        { "dataFim", "\"2027-01-31T23:59:59\"", Fuso },
+        { "dataFim", "\"2027-01-31\"", Fuso },
+        { "dataFim", "\"\"", Fuso },
+        { "dataFim", "1801440000", Fuso },
+        { "dataFim", "\"2027-02-30T10:00:00Z\"", Fuso },
+        { "dataFim", "\"2027-01-31T10:00:00-03\"", Fuso },
+        { "dataFim", "\"2027-01-31T10:00:00+99:00\"", Fuso },
+        { "dataFim", "\"2027-01-31t10:00:00z\"", Fuso },
+        { "dataFim", "\"2027-01-31T24:00:00Z\"", Fuso },
+        { "dataInicio", "\"0001-01-01T00:00:00+14:00\"", Fuso },
+        { "dataFim", "\"9999-12-31T23:59:59-03:00\"", Fuso },
         { "metaFinanceira", "0", Meta },
         { "metaFinanceira", "-1", Meta },
         { "metaFinanceira", "10.555", Meta },

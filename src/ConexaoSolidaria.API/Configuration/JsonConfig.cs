@@ -12,5 +12,6 @@ public static class JsonConfig
             // Vale o primeiro que aceita o tipo: depois do genérico, o do status nunca seria usado.
             conversores.Add(new StatusCampanhaConverter());
             conversores.Add(new JsonStringEnumConverter());
+            conversores.Add(new DataComFusoConverter());
         });
 }
