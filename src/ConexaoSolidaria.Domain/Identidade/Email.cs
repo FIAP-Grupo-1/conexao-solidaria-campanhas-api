@@ -6,7 +6,7 @@ namespace ConexaoSolidaria.Domain.Identidade;
 /// <summary>Guardado em minúsculas: a unicidade no banco é sobre o texto normalizado.</summary>
 public sealed partial record Email
 {
-    private const int TamanhoMaximo = 254;
+    public const int TamanhoMaximo = 254;
 
     private Email(string valor) => Valor = valor;
 

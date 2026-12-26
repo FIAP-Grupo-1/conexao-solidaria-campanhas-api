@@ -25,6 +25,7 @@ public static class SwaggerConfig
             });
             options.OperationFilter<CadeadoOperationFilter>();
             options.OperationFilter<ExemplosOperationFilter>();
+            options.SchemaFilter<RegrasSchemaFilter>();
         });
 
         return services;

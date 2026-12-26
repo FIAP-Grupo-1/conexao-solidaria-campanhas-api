@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using ConexaoSolidaria.API.Configuration;
 using ConexaoSolidaria.IntegrationTests.Infra;
 using Microsoft.AspNetCore.Authorization;
@@ -29,6 +30,37 @@ public sealed class RotasTests(ApiSemDependencias api) : IClassFixture<ApiSemDep
     // Lista fechada do que fica fora da varredura. Toda outra rota é conferida, com ou sem o prefixo /api.
     private static readonly string[] ForaDaVarredura =
         ["/health/live", "/health/ready", RotasProtegidas.Gestor, RotasProtegidas.Doador];
+
+    /// <summary>Corpo e regras de cada campo. O status aponta para o schema com os três valores.</summary>
+    public static TheoryData<string, string> RegrasDoCorpo => new()
+    {
+        {
+            "CadastrarDoadorRequest",
+            """
+            {
+              "nomeCompleto": { "type": "string", "minLength": 3, "maxLength": 150 },
+              "email": { "type": "string", "maxLength": 254 },
+              "cpf": { "type": "string", "minLength": 11, "maxLength": 14 },
+              "senha": { "type": "string", "minLength": 8, "maxLength": 72 }
+            }
+            """
+        },
+        {
+            "SalvarCampanhaRequest",
+            """
+            {
+              "titulo": { "type": "string", "minLength": 3, "maxLength": 150 },
+              "descricao": { "type": "string", "minLength": 1, "maxLength": 2000 },
+              "dataInicio": { "type": "string", "format": "date-time" },
+              "dataFim": { "type": "string", "format": "date-time" },
+              "metaFinanceira": {
+                "type": "number", "format": "double", "minimum": 0.01, "maximum": 9999999999999999.99
+              },
+              "status": { "$ref": "#/components/schemas/StatusCampanha" }
+            }
+            """
+        },
+    };
 
     [Fact]
     public void Rotas_QuandoSaoDaApi_DevemDeclararPoliticaOuEstarNaListaDeAnonimas()
@@ -84,6 +116,35 @@ public sealed class RotasTests(ApiSemDependencias api) : IClassFixture<ApiSemDep
         exemplo.EnumerateObject().Select(campo => campo.Value.GetString()).ShouldBe(valores.Split(';'));
     }
 
+    // Compara o campo inteiro: um nullable a mais também reprova.
+    [Theory]
+    [MemberData(nameof(RegrasDoCorpo))]
+    public async Task Swagger_QuandoAberto_DeveMostrarAsRegrasDoCorpo(string corpo, string regras)
+    {
+        using var documento = await LerSwaggerAsync();
+        var schema = LerSchemas(documento).GetProperty(corpo);
+        var campos = JsonNode.Parse(schema.GetProperty("properties").GetRawText())!.AsObject();
+
+        JsonNode.DeepEquals(campos, JsonNode.Parse(regras)).ShouldBeTrue(campos.ToJsonString());
+        schema.GetProperty("required").EnumerateArray().Select(campo => campo.GetString())
+            .ShouldBe(campos.Select(campo => campo.Key), ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task Swagger_QuandoAberto_DevePermitirCampoExtraEListarOsStatus()
+    {
+        using var documento = await LerSwaggerAsync();
+        var schemas = LerSchemas(documento);
+
+        schemas.EnumerateObject()
+            .Where(schema => schema.Value.TryGetProperty("additionalProperties", out var extra)
+                && extra.ValueKind == JsonValueKind.False)
+            .Select(schema => schema.Name)
+            .ShouldBeEmpty();
+        schemas.GetProperty("StatusCampanha").GetProperty("enum").EnumerateArray().Select(valor => valor.GetString())
+            .ShouldBe(["Ativa", "Concluida", "Cancelada"]);
+    }
+
     private List<RouteEndpoint> ListarRotasDaApi() =>
         [.. api.Servicos.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
@@ -103,6 +164,9 @@ public sealed class RotasTests(ApiSemDependencias api) : IClassFixture<ApiSemDep
 
     private async Task<JsonDocument> LerSwaggerAsync() =>
         JsonDocument.Parse(await api.Cliente.GetStringAsync("/swagger/v1/swagger.json"));
+
+    private static JsonElement LerSchemas(JsonDocument documento) =>
+        documento.RootElement.GetProperty("components").GetProperty("schemas");
 
     private static bool TemCadeado(JsonDocument documento, string rota, string metodo) =>
         LerOperacao(documento, rota, metodo).TryGetProperty("security", out var exigencias)

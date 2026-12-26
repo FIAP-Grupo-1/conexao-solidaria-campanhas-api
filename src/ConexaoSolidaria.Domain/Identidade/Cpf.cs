@@ -6,6 +6,9 @@ namespace ConexaoSolidaria.Domain.Identidade;
 /// <summary>Guarda os 11 dígitos, sem máscara.</summary>
 public sealed partial record Cpf
 {
+    public const int TamanhoSemMascara = 11;
+    public const int TamanhoComMascara = 14;
+
     private Cpf(string valor) => Valor = valor;
 
     public string Valor { get; }
