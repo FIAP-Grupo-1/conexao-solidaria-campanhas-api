@@ -1,17 +1,169 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using ConexaoSolidaria.Domain.Campanhas;
 using ConexaoSolidaria.Infrastructure.Campanhas.Persistencia;
 using ConexaoSolidaria.Infrastructure.Compartilhado.Persistencia;
 using ConexaoSolidaria.IntegrationTests.Infra;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace ConexaoSolidaria.IntegrationTests.Campanhas;
 
 [Collection(ApiCollection.Nome)]
 public sealed class CampanhasTests(ApiFixture api) : IAsyncLifetime
 {
-    public Task InitializeAsync() => api.LimparAsync();
+    private const string NaoEncontrada = "Campanha não encontrada.";
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    private readonly NpgsqlDataSource _banco = NpgsqlDataSource.Create(api.ConnectionString);
+    private string _gestor = "";
+
+    /// <summary>Campos trocados no corpo válido: o que cabe no domínio precisa caber no banco.</summary>
+    public static TheoryData<string> Limites => new()
+    {
+        """{"dataInicio":"0001-01-01T00:00:00Z","dataFim":"9999-12-31T23:59:59Z"}""",
+        """{"metaFinanceira":0.01}""",
+        """{"metaFinanceira":9999999999999999.99}""",
+        $$"""{"titulo":"{{new string('é', 150)}}","descricao":"{{new string('é', 2000)}}"}""",
+    };
+
+    public async Task InitializeAsync()
+    {
+        await api.LimparAsync();
+        _gestor = await api.Cliente.ObterTokenDeGestorAsync();
+    }
+
+    public Task DisposeAsync() => _banco.DisposeAsync().AsTask();
+
+    [Theory]
+    [InlineData("POST", false)]
+    [InlineData("GET", false)]
+    [InlineData("PUT", true)]
+    [InlineData("GET", true)]
+    public async Task Rota_QuandoSemTokenOuDeDoador_DeveRecusarSemMudarNada(string metodo, bool comId)
+    {
+        var id = await api.Cliente.CriarCampanhaAsync(_gestor);
+        var email = ClienteDeIdentidade.NovoEmail();
+        using var cadastro = await api.Cliente.CadastrarAsync(email);
+        var doador = await api.Cliente.ObterTokenAsync(email, ClienteDeIdentidade.Senha);
+        var rota = comId ? $"{ClienteDeCampanhas.Rota}/{id}" : ClienteDeCampanhas.Rota;
+        var corpo = metodo == "GET" ? null : ClienteDeCampanhas.CorpoValido("Outro título", "Cancelada").ToJsonString();
+        var antes = await LerLinhasAsync();
+
+        using var semToken = await api.Cliente.ChamarAsync(new HttpMethod(metodo), rota, token: null, corpo);
+        using var deDoador = await api.Cliente.ChamarAsync(new HttpMethod(metodo), rota, doador, corpo);
+
+        semToken.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        deDoador.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        antes.Count.ShouldBe(1);
+        (await LerLinhasAsync()).ShouldBe(antes);
+    }
+
+    [Fact]
+    public async Task Post_QuandoValida_DeveResponder201ComLocationEOMesmoCorpoDaConsulta()
+    {
+        const string corpo = """
+            {
+              "id": "00000000-0000-0000-0000-000000000001",
+              "titulo": " Campanha do Agasalho ",
+              "descricao": "x",
+              "dataInicio": "2027-01-10T08:00:00.123-03:00",
+              "dataFim": "2030-12-31T23:59:59.999-03:00",
+              "metaFinanceira": 15000,
+              "status": "Ativa"
+            }
+            """;
+
+        using var resposta = await api.Cliente.ChamarAsync(HttpMethod.Post, ClienteDeCampanhas.Rota, _gestor, corpo);
+
+        var texto = await resposta.Content.ReadAsStringAsync();
+        resposta.StatusCode.ShouldBe(HttpStatusCode.Created, texto);
+        var id = JsonNode.Parse(texto)!["id"]!.GetValue<Guid>();
+        id.Version.ShouldBe(7);
+        texto.ShouldBe(
+            $$"""
+            {"id":"{{id}}","titulo":"Campanha do Agasalho","descricao":"x",
+            "dataInicio":"2027-01-10T11:00:00Z","dataFim":"2031-01-01T02:59:59Z",
+            "metaFinanceira":15000.00,"status":"Ativa"}
+            """.ReplaceLineEndings(""));
+        resposta.Headers.Location!.OriginalString.ShouldBe($"{ClienteDeCampanhas.Rota}/{id}");
+        (await LerTextoAsync(resposta.Headers.Location.OriginalString)).ShouldBe(texto);
+    }
+
+    [Theory]
+    [MemberData(nameof(Limites))]
+    public async Task Post_QuandoValorNoLimite_DeveGravarEDevolverNaListaENoDetalhe(string campos)
+    {
+        var corpo = ClienteDeCampanhas.CorpoValido();
+        foreach (var campo in JsonNode.Parse(campos)!.AsObject())
+            corpo[campo.Key] = campo.Value!.DeepClone();
+
+        var id = await api.Cliente.CriarCampanhaAsync(_gestor, corpo);
+
+        var detalhe = await LerTextoAsync($"{ClienteDeCampanhas.Rota}/{id}");
+        foreach (var campo in JsonNode.Parse(campos)!.AsObject())
+            JsonNode.DeepEquals(JsonNode.Parse(detalhe)![campo.Key], campo.Value).ShouldBeTrue(detalhe);
+        using var lista = JsonDocument.Parse(await LerTextoAsync(ClienteDeCampanhas.Rota));
+        lista.RootElement.GetProperty("itens").EnumerateArray().ShouldHaveSingleItem().GetRawText().ShouldBe(detalhe);
+    }
+
+    [Theory]
+    [InlineData("metaFinanceira", "\"1000\"", "1000.00")]
+    [InlineData("metaFinanceira", "1e2", "100.00")]
+    [InlineData("metaFinanceira", "10.500", "10.50")]
+    [InlineData("dataInicio", "\"2030-01-31T10:00Z\"", "\"2030-01-31T10:00:00Z\"")]
+    public async Task Post_QuandoOutraEscritaDoValor_DeveAceitarEDevolverNoFormatoPadrao(
+        string campo, string enviado, string devolvido)
+    {
+        // Montado como texto: 1e2 e 10.500 precisam chegar exatamente assim.
+        var campos = ClienteDeCampanhas.CorpoValido()
+            .Select(item => $"\"{item.Key}\":{(item.Key == campo ? enviado : item.Value!.ToJsonString())}");
+        var corpo = $"{{{string.Join(',', campos)}}}";
+
+        using var resposta = await api.Cliente.ChamarAsync(HttpMethod.Post, ClienteDeCampanhas.Rota, _gestor, corpo);
+
+        var texto = await resposta.Content.ReadAsStringAsync();
+        resposta.StatusCode.ShouldBe(HttpStatusCode.Created, texto);
+        using var criada = JsonDocument.Parse(texto);
+        criada.RootElement.GetProperty(campo).GetRawText().ShouldBe(devolvido);
+        (await LerTextoAsync(resposta.Headers.Location!.OriginalString)).ShouldBe(texto);
+    }
+
+    // O corpo vazio de campos prova a ordem: a campanha é procurada antes da validação.
+    [Theory]
+    [InlineData("PUT", "00000000-0000-0000-0000-000000000001", NaoEncontrada)]
+    [InlineData("GET", "00000000-0000-0000-0000-000000000001", NaoEncontrada)]
+    [InlineData("PUT", "abc", null)]
+    [InlineData("GET", "abc", null)]
+    public async Task Rota_QuandoIdNaoExisteOuNaoEUuid_DeveResponder404(string metodo, string id, string? detalhe)
+    {
+        using var resposta = await api.Cliente.ChamarAsync(
+            new HttpMethod(metodo), $"{ClienteDeCampanhas.Rota}/{id}", _gestor, metodo == "PUT" ? "{}" : null);
+
+        resposta.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        using var problema = await resposta.LerJsonAsync();
+        problema.RootElement.GetProperty("title").GetString().ShouldBe("Recurso não encontrado");
+        (problema.RootElement.TryGetProperty("detail", out var valor) ? valor.GetString() : null).ShouldBe(detalhe);
+    }
+
+    [Fact]
+    public async Task Get_QuandoHaVariosStatus_DevePaginarTodosDoMaisRecenteAoMaisAntigo()
+    {
+        var criadas = new List<string>();
+        foreach (var status in new[] { "Ativa", "Concluida", "Cancelada", "Ativa", "Concluida" })
+        {
+            var id = await api.Cliente.CriarCampanhaAsync(_gestor, ClienteDeCampanhas.CorpoValido(status: status));
+            criadas.Add($"{id} {status}");
+        }
+
+        // Pelo id, não pela ordem de criação: o UUID v7 só ordena por milissegundo.
+        var ordenadas = criadas.OrderDescending(StringComparer.Ordinal).ToList();
+
+        await DeveListarAsync("", 1, 20, ordenadas);
+        await DeveListarAsync("?pagina=1&tamanhoPagina=2", 1, 2, ordenadas[..2]);
+        await DeveListarAsync("?pagina=3&tamanhoPagina=2", 3, 2, ordenadas[4..]);
+        await DeveListarAsync("?pagina=1000000&tamanhoPagina=100", 1_000_000, 100, []);
+    }
 
     // Se a gravação levasse só o que mudou, o final teria o título e o início de A com o término de B.
     [Fact]
@@ -38,6 +190,39 @@ public sealed class CampanhasTests(ApiFixture api) : IAsyncLifetime
         var final = (await new CampanhaRepository(leitura).ObterPorIdAsync(original.Id, CancellationToken.None))
             .ShouldNotBeNull();
         (final.Titulo, final.DataInicio, final.DataFim).ShouldBe(("Original", inicio, Utc(2095)));
+    }
+
+    private async Task DeveListarAsync(string consulta, int pagina, int tamanho, List<string> esperadas)
+    {
+        using var lista = JsonDocument.Parse(await LerTextoAsync(ClienteDeCampanhas.Rota + consulta));
+
+        lista.RootElement.GetProperty("pagina").GetInt32().ShouldBe(pagina);
+        lista.RootElement.GetProperty("tamanhoPagina").GetInt32().ShouldBe(tamanho);
+        lista.RootElement.GetProperty("totalItens").GetInt32().ShouldBe(5);
+        lista.RootElement.GetProperty("itens").EnumerateArray()
+            .Select(item => $"{item.GetProperty("id").GetString()} {item.GetProperty("status").GetString()}")
+            .ShouldBe(esperadas);
+    }
+
+    private async Task<string> LerTextoAsync(string rota)
+    {
+        using var resposta = await api.Cliente.ChamarAsync(HttpMethod.Get, rota, _gestor);
+        var texto = await resposta.Content.ReadAsStringAsync();
+        resposta.StatusCode.ShouldBe(HttpStatusCode.OK, texto);
+        return texto;
+    }
+
+    /// <summary>Cada linha da tabela como texto, com todas as colunas, por id.</summary>
+    private async Task<Dictionary<Guid, string>> LerLinhasAsync()
+    {
+        await using var comando = _banco.CreateCommand("SELECT id, campanha::text FROM campanhas.campanhas campanha");
+        await using var leitor = await comando.ExecuteReaderAsync();
+
+        var linhas = new Dictionary<Guid, string>();
+        while (await leitor.ReadAsync())
+            linhas.Add(leitor.GetGuid(0), leitor.GetString(1));
+
+        return linhas;
     }
 
     private static DateTimeOffset Utc(int ano) => new(ano, 1, 1, 0, 0, 0, TimeSpan.Zero);
