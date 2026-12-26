@@ -6,12 +6,14 @@ namespace ConexaoSolidaria.API.Configuration;
 /// <summary>
 /// Recusa com 415 o <c>charset</c> que o .NET não sabe ler. Sem isto, a leitura do corpo lança
 /// <see cref="InvalidOperationException"/>, que o tratador de exceções trata como erro do servidor.
+/// O nome entre aspas é válido no HTTP, mas o ASP.NET não o reconhece: as aspas saem antes.
 /// </summary>
 public static class CharsetMiddleware
 {
     public static IApplicationBuilder UseCharsetConhecido(this IApplicationBuilder app) =>
         app.Use((context, proximo) =>
         {
+            TirarAspasDoCharset(context.Request);
             if (TemCharsetDesconhecido(context.Request.ContentType))
             {
                 context.Response.StatusCode = StatusCodes.Status415UnsupportedMediaType;
@@ -20,6 +22,16 @@ public static class CharsetMiddleware
 
             return proximo(context);
         });
+
+    private static void TirarAspasDoCharset(HttpRequest requisicao)
+    {
+        if (MediaTypeHeaderValue.TryParse(requisicao.ContentType, out var tipo)
+            && tipo.Charset.StartsWith("\"", StringComparison.Ordinal))
+        {
+            tipo.Charset = HeaderUtilities.RemoveQuotes(tipo.Charset);
+            requisicao.ContentType = tipo.ToString();
+        }
+    }
 
     private static bool TemCharsetDesconhecido(string? tipoDeConteudo)
     {

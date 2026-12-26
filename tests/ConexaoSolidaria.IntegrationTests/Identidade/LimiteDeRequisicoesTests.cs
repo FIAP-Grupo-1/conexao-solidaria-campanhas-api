@@ -36,6 +36,8 @@ public sealed class LimiteDeRequisicoesTests
         recusada.Headers.RetryAfter!.Delta!.Value.TotalSeconds.ShouldBeInRange(1, 60);
         using var problema = JsonDocument.Parse(await recusada.Content.ReadAsStringAsync());
         problema.RootElement.GetProperty("title").GetString().ShouldBe("Muitas requisições");
+        problema.RootElement.GetProperty("detail").GetString().ShouldBe(
+            "Muitas requisições em pouco tempo. Aguarde os segundos indicados no cabeçalho Retry-After e tente de novo.");
         problema.RootElement.GetProperty("correlationId").GetString().ShouldNotBeNullOrEmpty();
 
         (await ObterStatusAsync(api, RotaDoLogin, "10.0.0.2", "192.0.2.4")).ShouldBe(HttpStatusCode.BadRequest);
