@@ -13,6 +13,10 @@ public sealed class RotasTests(ApiSemDependencias api) : IClassFixture<ApiSemDep
     // Rota pública nova entra aqui de propósito, nunca por esquecimento.
     private static readonly string[] AnonimasPermitidas = ["POST /api/v1/auth/login", "POST /api/v1/doadores"];
 
+    // Lista fechada do que fica fora da varredura. Toda outra rota é conferida, com ou sem o prefixo /api.
+    private static readonly string[] ForaDaVarredura =
+        ["/health/live", "/health/ready", RotasProtegidas.Gestor, RotasProtegidas.Doador];
+
     [Fact]
     public void Rotas_QuandoSaoDaApi_DevemDeclararPoliticaOuEstarNaListaDeAnonimas()
     {
@@ -60,7 +64,10 @@ public sealed class RotasTests(ApiSemDependencias api) : IClassFixture<ApiSemDep
     private List<RouteEndpoint> ListarRotasDaApi() =>
         [.. api.Servicos.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
-            .Where(rota => rota.RoutePattern.RawText!.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))];
+            .Where(rota => !ForaDaVarredura.Contains(Caminho(rota), StringComparer.OrdinalIgnoreCase))];
+
+    // O ASP.NET atende a rota declarada sem a barra inicial, e o RawText a guarda como foi escrita.
+    private static string Caminho(RouteEndpoint rota) => $"/{rota.RoutePattern.RawText!.Trim('/')}";
 
     private static bool EhAnonima(RouteEndpoint rota) => rota.Metadata.GetMetadata<IAllowAnonymous>() is not null;
 
@@ -68,7 +75,7 @@ public sealed class RotasTests(ApiSemDependencias api) : IClassFixture<ApiSemDep
         rota.Metadata.GetOrderedMetadata<IAuthorizeData>().Any(dado => !string.IsNullOrEmpty(dado.Policy));
 
     private static string Descrever(RouteEndpoint rota) =>
-        $"{string.Join(',', rota.Metadata.GetRequiredMetadata<IHttpMethodMetadata>().HttpMethods)} {rota.RoutePattern.RawText!.TrimEnd('/')}";
+        $"{string.Join(',', rota.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["*"])} {Caminho(rota)}";
 
     private async Task<JsonDocument> LerSwaggerAsync() =>
         JsonDocument.Parse(await api.Cliente.GetStringAsync("/swagger/v1/swagger.json"));
