@@ -6,7 +6,9 @@ using ConexaoSolidaria.Infrastructure.Campanhas.Persistencia;
 using ConexaoSolidaria.Infrastructure.Compartilhado.Persistencia;
 using ConexaoSolidaria.IntegrationTests.Infra;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Npgsql;
+using Serilog.Events;
 
 namespace ConexaoSolidaria.IntegrationTests.Campanhas;
 
@@ -165,6 +167,83 @@ public sealed class CampanhasTests(ApiFixture api) : IAsyncLifetime
         await DeveListarAsync("?pagina=1000000&tamanhoPagina=100", 1_000_000, 100, []);
     }
 
+    [Fact]
+    public async Task Put_QuandoValida_DeveTrocarOsSeisCamposEManterOResto()
+    {
+        var id = await api.Cliente.CriarCampanhaAsync(_gestor);
+        var outra = await api.Cliente.CriarCampanhaAsync(_gestor);
+        var antes = await LerLinhasAsync();
+        var criadoEm = await LerCriadoEmAsync(id);
+        var corpo = $$"""
+            {
+              "id": "{{outra}}",
+              "titulo": "Outro título",
+              "descricao": "y",
+              "dataInicio": "2030-01-01T00:00:00Z",
+              "dataFim": "2099-01-01T00:00:00Z",
+              "metaFinanceira": 20.50,
+              "status": "Cancelada"
+            }
+            """;
+
+        using var resposta = await EditarAsync(id, corpo);
+
+        var texto = await resposta.Content.ReadAsStringAsync();
+        resposta.StatusCode.ShouldBe(HttpStatusCode.OK, texto);
+        var esperado = JsonNode.Parse(corpo)!;
+        esperado["id"] = id.ToString();
+        JsonNode.DeepEquals(JsonNode.Parse(texto), esperado).ShouldBeTrue(texto);
+        (await LerTextoAsync($"{ClienteDeCampanhas.Rota}/{id}")).ShouldBe(texto);
+        (await LerLinhasAsync())[outra].ShouldBe(antes[outra]);
+        (await LerCriadoEmAsync(id)).ShouldBe(criadoEm);
+    }
+
+    [Fact]
+    public async Task Put_QuandoCampanhaVencida_DeveConcluirEReabrirSemMudarOTermino()
+    {
+        var id = await _banco.InserirCampanhaVencidaAsync();
+        var campanha = JsonNode.Parse(await LerTextoAsync($"{ClienteDeCampanhas.Rota}/{id}"))!;
+
+        // Devolve o que leu, só com outro status.
+        foreach (var status in new[] { "Concluida", "Ativa" })
+        {
+            campanha["status"] = status;
+            using var resposta = await EditarAsync(id, campanha.ToJsonString());
+            resposta.StatusCode.ShouldBe(HttpStatusCode.OK, await resposta.Content.ReadAsStringAsync());
+        }
+
+        campanha["dataFim"] = "2026-01-02T00:00:00Z";
+        campanha["dataInicio"] = "2026-01-01T00:00:00Z";
+        using var recusada = await EditarAsync(id, campanha.ToJsonString());
+        recusada.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        using var problema = await recusada.LerJsonAsync();
+        problema.RootElement.GetProperty("detail").GetString().ShouldBe("A data de término não pode estar no passado.");
+    }
+
+    [Fact]
+    public async Task PostEPut_QuandoAceitos_DevemRegistrarQuemFezSemOTexto()
+    {
+        const string titulo = "Titulo que nao vai para o log";
+        var gestorId = new JsonWebToken(_gestor).Subject;
+        using var criacao = await api.Cliente.ChamarAsync(
+            HttpMethod.Post, ClienteDeCampanhas.Rota, _gestor, ClienteDeCampanhas.CorpoValido(titulo).ToJsonString());
+        using var criada = await criacao.LerJsonAsync();
+        var id = criada.RootElement.GetProperty("id").GetGuid();
+        using var edicao = await EditarAsync(id, ClienteDeCampanhas.CorpoValido(titulo, "Concluida").ToJsonString());
+        using var recusada = await EditarAsync(id, ClienteDeCampanhas.CorpoValido(titulo, "ativa").ToJsonString());
+
+        (await LerRegistrosAsync(criacao)).ShouldBe(
+            [$"1200 Information Campanha criada: {id}, status Ativa, pelo gestor {gestorId}"]);
+        (await LerRegistrosAsync(edicao)).ShouldBe(
+            [$"1201 Information Campanha editada: {id}, status Concluida, pelo gestor {gestorId}"]);
+        recusada.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await LerRegistrosAsync(recusada)).ShouldBeEmpty();
+        api.Logs.Eventos
+            .Where(evento => $"{evento.RenderMessage()} {string.Join(' ', evento.Properties)} {evento.Exception}"
+                .Contains(titulo, StringComparison.Ordinal))
+            .ShouldBeEmpty();
+    }
+
     // Se a gravação levasse só o que mudou, o final teria o título e o início de A com o término de B.
     [Fact]
     public async Task AtualizarAsync_QuandoDuasEdicoesPartemDoMesmoEstado_DeveValerAUltimaPorInteiro()
@@ -190,6 +269,39 @@ public sealed class CampanhasTests(ApiFixture api) : IAsyncLifetime
         var final = (await new CampanhaRepository(leitura).ObterPorIdAsync(original.Id, CancellationToken.None))
             .ShouldNotBeNull();
         (final.Titulo, final.DataInicio, final.DataFim).ShouldBe(("Original", inicio, Utc(2095)));
+    }
+
+    private Task<HttpResponseMessage> EditarAsync(Guid id, string corpo) =>
+        api.Cliente.ChamarAsync(HttpMethod.Put, $"{ClienteDeCampanhas.Rota}/{id}", _gestor, corpo);
+
+    /// <summary>Eventos 1200 e 1201 da requisição. O log HTTP é o último dela: depois dele, nada mais falta.</summary>
+    private async Task<List<string>> LerRegistrosAsync(HttpResponseMessage resposta)
+    {
+        var correlationId = resposta.Headers.GetValues("X-Correlation-Id").Single();
+        await Esperar.AteAsync(
+            () => Task.FromResult(api.Logs.DaRequisicao(correlationId).Any(evento =>
+                evento.MessageTemplate.Text.StartsWith("HTTP ", StringComparison.Ordinal))),
+            TimeSpan.FromSeconds(10));
+
+        // O Serilog põe aspas em volta de texto ao montar a mensagem.
+        return [.. api.Logs.DaRequisicao(correlationId)
+            .Select(evento => (Id: LerEventId(evento), Evento: evento))
+            .Where(item => item.Id is "1200" or "1201")
+            .Select(item => $"{item.Id} {item.Evento.Level} {item.Evento.RenderMessage().Replace("\"", "")}")];
+    }
+
+    private static string? LerEventId(LogEvent evento) =>
+        evento.Properties.TryGetValue("EventId", out var valor) && valor is StructureValue estrutura
+            ? estrutura.Properties.Single(propriedade => propriedade.Name == "Id").Value.ToString()
+            : null;
+
+    private async Task<DateTimeOffset> LerCriadoEmAsync(Guid id)
+    {
+        await using var comando = _banco.CreateCommand("SELECT criado_em FROM campanhas.campanhas WHERE id = @id");
+        comando.Parameters.AddWithValue("id", id);
+        await using var leitor = await comando.ExecuteReaderAsync();
+        (await leitor.ReadAsync()).ShouldBeTrue();
+        return leitor.GetFieldValue<DateTimeOffset>(0);
     }
 
     private async Task DeveListarAsync(string consulta, int pagina, int tamanho, List<string> esperadas)
