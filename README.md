@@ -5,7 +5,7 @@ API do Hackathon FIAP (Fase 5) para campanhas de arrecadação e doações. .NET
 ## Subir com Docker
 
 ```bash
-cp .env.example .env      # troque as duas senhas antes de continuar
+cp .env.example .env      # troque as duas senhas e preencha JWT_KEY e GESTOR_PASSWORD antes de continuar
 docker compose up -d --build
 ```
 
@@ -29,6 +29,29 @@ o broker. É esperado se depois vier `Topologia do RabbitMQ declarada`.
 
 Para parar: `docker compose down`. Os dados ficam nos volumes.
 
+## Entrar como gestor pelo Swagger
+
+1. Em `POST /api/v1/auth/login`, envie o `GESTOR_EMAIL` e a `GESTOR_PASSWORD` do seu `.env`.
+2. Copie o `accessToken` da resposta.
+3. Clique em **Authorize**, cole o token (sem a palavra `Bearer`) e confirme. Ele vale por 60 minutos.
+
+O doador se cadastra em `POST /api/v1/doadores` e entra pelo mesmo login.
+
+A conta do gestor vem da configuração e é conferida a cada subida:
+
+- trocar `GESTOR_PASSWORD` e recriar a API (`docker compose up -d`) atualiza a senha;
+- trocar `GESTOR_EMAIL` cria outro gestor e **não** remove o antigo;
+- se o e-mail já for de um doador, nada muda e o log traz um `Error` (evento 1102);
+- trocar `JWT_KEY` invalida os tokens já emitidos. Todas as réplicas precisam da mesma chave.
+
+## Limite de login e cadastro
+
+As duas rotas dividem 20 chamadas por minuto por IP. Acima disso, a resposta é 429 com `Retry-After`.
+
+A API usa o IP da conexão e ignora `X-Forwarded-For`, para o limite não ser burlado. Por isso, no Docker todos os clientes do
+computador dividem o mesmo limite, e no Kubernetes por port-forward, NodePort ou Ingress também. O contador é por réplica.
+Para uma demonstração ou teste de carga, aumente `AUTH_PERMIT_LIMIT` no `.env` (no Kubernetes, `RateLimiting__AuthPermitLimit`).
+
 ## Testes
 
 ```bash
@@ -44,13 +67,20 @@ dotnet test tests/ConexaoSolidaria.UnitTests -p:CollectCoverage=true   # falha a
 | `ConnectionStrings__DefaultConnection` | sim | |
 | `RabbitMq__Username` | sim | |
 | `RabbitMq__Password` | sim | |
+| `Jwt__Key` | sim, com 32 bytes ou mais | |
+| `Seed__GestorEmail` | sim | |
+| `Seed__GestorPassword` | sim, de 8 caracteres a 72 bytes | |
+| `Jwt__Issuer` | não | `conexao-solidaria` |
+| `Jwt__Audience` | não | `conexao-solidaria-api` |
+| `Jwt__ExpirationMinutes` | não | `60` (de 1 a 1440) |
+| `RateLimiting__AuthPermitLimit` | não | `20` |
 | `RabbitMq__Host` | não | `localhost` |
 | `RabbitMq__Port` | não | `5672` |
 | `RabbitMq__VirtualHost` | não | `/` |
 | `Swagger__Enabled` | não | `false` (`true` no compose) |
 | `ASPNETCORE_HTTP_PORTS` | não | `8080` na imagem |
 
-Sem uma variável obrigatória, a API não sobe e o log diz qual falta.
+Sem uma variável obrigatória, ou com um valor inválido, a API não sobe e o log diz qual corrigir.
 
 ## Contrato com o Worker
 
