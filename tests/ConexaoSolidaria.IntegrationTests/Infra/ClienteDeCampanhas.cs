@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json.Nodes;
+using Npgsql;
 
 namespace ConexaoSolidaria.IntegrationTests.Infra;
 
@@ -45,5 +46,21 @@ public static class ClienteDeCampanhas
         resposta.StatusCode.ShouldBe(HttpStatusCode.Created);
         using var campanha = await resposta.LerJsonAsync();
         return campanha.RootElement.GetProperty("id").GetGuid();
+    }
+
+    /// <summary>
+    /// Ativa e com término ontem, o que a API não deixa criar. As datas têm microssegundos, como as de quem grava por SQL.
+    /// </summary>
+    public static async Task<Guid> InserirCampanhaVencidaAsync(this NpgsqlDataSource banco)
+    {
+        await using var comando = banco.CreateCommand(
+            """
+            INSERT INTO campanhas.campanhas
+                (id, titulo, descricao, data_inicio, data_fim, meta_financeira, status, criado_em)
+            VALUES (gen_random_uuid(), 'Campanha vencida', 'x', now() - interval '30 days', now() - interval '1 day',
+                    1000, 'Ativa', now() - interval '30 days')
+            RETURNING id
+            """);
+        return (Guid)(await comando.ExecuteScalarAsync()).ShouldNotBeNull();
     }
 }
