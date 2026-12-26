@@ -83,7 +83,8 @@ A campanha não se encerra sozinha: vencida, ela continua `Ativa` e no painel at
 
 ## Ver o total arrecadado mudar
 
-Só o Worker grava o total. Enquanto ele não existe, simule uma doação de R$ 150,00 com o SQL do contrato, trocando o id:
+Só o Worker grava o total. Enquanto ele não existe, simule uma doação de R$ 150,00 com o SQL do contrato, trocando o id.
+No Windows, rode o bloco no Git Bash: o PowerShell não aceita o `<<`.
 
 ```bash
 docker compose exec -T postgres psql -U conexao_solidaria -v campanha_id=COLE_O_ID_AQUI <<'SQL'
