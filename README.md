@@ -40,6 +40,17 @@ campanha vêm na próxima etapa.
 
 O doador se cadastra em `POST /api/v1/doadores` e entra pelo mesmo login.
 
+Os quatro campos do cadastro são obrigatórios:
+
+- `nomeCompleto`: de 3 a 150 caracteres, sem contar os espaços das pontas, e sem quebra de linha ou outro caractere de
+  controle;
+- `email`: até 254 caracteres, sem acentos, com `@` e ponto no domínio. É guardado em minúsculas e não pode repetir
+  (409);
+- `cpf`: 11 dígitos ou no formato `000.000.000-00`, com dígitos verificadores válidos. Sequências como `111.111.111-11`
+  são recusadas;
+- `senha`: pelo menos 8 caracteres e no máximo 72 bytes em UTF-8 (letras acentuadas e emojis ocupam mais de um byte).
+  Não pode ser só espaços.
+
 A conta do gestor vem da configuração e é conferida a cada subida:
 
 - trocar `GESTOR_PASSWORD` e recriar a API (`docker compose up -d`) atualiza a senha;
