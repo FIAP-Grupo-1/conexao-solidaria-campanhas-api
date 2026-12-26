@@ -1,5 +1,7 @@
 using ConexaoSolidaria.Application.Campanhas;
 using ConexaoSolidaria.Application.Campanhas.CriarCampanha;
+using ConexaoSolidaria.Application.Campanhas.EditarCampanha;
+using ConexaoSolidaria.Application.Campanhas.ObterCampanha;
 using ConexaoSolidaria.Domain.Campanhas;
 using ConexaoSolidaria.Domain.Campanhas.Excecoes;
 using NSubstitute;
@@ -43,6 +45,65 @@ public sealed class CampanhaUseCasesTests
             .ExecuteAsync(Valida with { Titulo = null }, CancellationToken.None));
 
         await _repositorio.DidNotReceiveWithAnyArgs().AdicionarAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task Editar_QuandoValida_DeveAtualizarUmaVezAMesmaCampanha()
+    {
+        var campanha = Guardar();
+
+        var resposta = await Editar(campanha.Id, Valida with { Titulo = "Outro título", Status = StatusCampanha.Concluida });
+
+        resposta.ShouldBe(CampanhaResponse.De(campanha));
+        resposta.Titulo.ShouldBe("Outro título");
+        resposta.Status.ShouldBe(StatusCampanha.Concluida);
+        await _repositorio.ReceivedWithAnyArgs(1).AtualizarAsync(default!, default);
+        await _repositorio.Received(1).AtualizarAsync(campanha, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Editar_QuandoNaoExisteECorpoInvalido_DeveLancarNaoEncontrada()
+    {
+        var erro = await Should.ThrowAsync<CampanhaNaoEncontradaException>(
+            () => Editar(Guid.NewGuid(), new(null, null, null, null, null, null)));
+
+        erro.Message.ShouldBe("Campanha não encontrada.");
+    }
+
+    [Fact]
+    public async Task Editar_QuandoInvalida_NaoDeveGravar()
+    {
+        var campanha = Guardar();
+
+        await Should.ThrowAsync<TituloInvalidoException>(() => Editar(campanha.Id, Valida with { Titulo = null }));
+
+        await _repositorio.DidNotReceiveWithAnyArgs().AtualizarAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task Obter_QuandoExiste_DeveDevolver()
+    {
+        var campanha = Guardar();
+
+        var resposta = await new ObterCampanhaUseCase(_repositorio).ExecuteAsync(campanha.Id, CancellationToken.None);
+
+        resposta.ShouldBe(CampanhaResponse.De(campanha));
+    }
+
+    [Fact]
+    public Task Obter_QuandoNaoExiste_DeveLancarNaoEncontrada() =>
+        Should.ThrowAsync<CampanhaNaoEncontradaException>(
+            () => new ObterCampanhaUseCase(_repositorio).ExecuteAsync(Guid.NewGuid(), CancellationToken.None));
+
+    private Task<CampanhaResponse> Editar(Guid id, SalvarCampanhaRequest request) =>
+        new EditarCampanhaUseCase(_repositorio, _relogio).ExecuteAsync(id, request, CancellationToken.None);
+
+    private Campanha Guardar()
+    {
+        var campanha = Campanha.Criar(
+            "Campanha guardada", "x", Agora.AddDays(-5), Agora.AddDays(30), 1000m, StatusCampanha.Ativa, Agora);
+        _repositorio.ObterPorIdAsync(campanha.Id, Arg.Any<CancellationToken>()).Returns(campanha);
+        return campanha;
     }
 
     private sealed class RelogioFixo : TimeProvider
