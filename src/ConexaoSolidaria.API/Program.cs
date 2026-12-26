@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using ConexaoSolidaria.API.Configuration;
+using ConexaoSolidaria.API.Identidade;
 using ConexaoSolidaria.Infrastructure.DependencyInjection;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -34,6 +35,8 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapHealthChecksConfig();
+app.MapAuthEndpoints();
+app.MapDoadoresEndpoints();
 
 app.Run();
 
