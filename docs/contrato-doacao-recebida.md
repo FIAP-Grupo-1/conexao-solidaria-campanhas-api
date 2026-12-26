@@ -139,7 +139,7 @@ Os testes de integração da API executam este bloco exatamente como está escri
 1. Abra `http://localhost:15672` com o usuário `conexao_solidaria` e a senha `RABBITMQ_PASSWORD` do `.env`.
 2. Em **Exchanges** → `conexao-solidaria.doacoes` → **Publish message**, preencha:
    - Routing key: `doacao.recebida`
-   - Delivery mode: `2`
+   - Delivery mode: o formulário do RabbitMQ 4.3 não mostra este campo; a mensagem já vai persistente (`2`)
    - Properties: `content_type` = `application/json`
    - Payload: o JSON da seção 3
 3. Confira em **Queues** → `arrecadacao.doacao-recebida` → **Get messages**.

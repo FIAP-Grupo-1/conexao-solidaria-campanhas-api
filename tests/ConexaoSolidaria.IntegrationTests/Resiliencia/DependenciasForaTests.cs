@@ -129,6 +129,7 @@ public sealed class ParadaComBrokerConectadoTests : IAsyncLifetime
             builder.UseSetting("RabbitMq:Port", _rabbitMq.GetMappedPublicPort(5672).ToString());
             builder.UseSetting("RabbitMq:Username", "teste");
             builder.UseSetting("RabbitMq:Password", _senha);
+            builder.UsarIdentidade();
             builder.ConfigureServices(services => services.AddSingleton<ILogEventSink>(_logs));
         });
         var host = api.Services.GetRequiredService<IHost>();

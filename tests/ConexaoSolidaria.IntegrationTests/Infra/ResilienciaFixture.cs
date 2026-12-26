@@ -38,6 +38,7 @@ public sealed class ResilienciaFixture : IAsyncLifetime
             builder.UseSetting("RabbitMq:Port", SortearPortaLivre().ToString());
             builder.UseSetting("RabbitMq:Username", "teste");
             builder.UseSetting("RabbitMq:Password", Guid.NewGuid().ToString("N"));
+            builder.UsarIdentidade();
         });
         _cliente = _api.CreateClient();
         return Task.CompletedTask;

@@ -14,9 +14,9 @@ public sealed class MigracoesSimultaneasTests(ApiFixture api) : IAsyncLifetime
     public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
-    public async Task ExecuteAsync_QuandoDuasReplicasMigramBancoVazio_DeveConcluirAsDuasComUmRegistroNoHistorico()
+    public async Task ExecuteAsync_QuandoDuasReplicasMigramBancoVazio_DeveConcluirAsDuasSemRepetirMigration()
     {
-        var connectionString = await CriarBancoVazioAsync();
+        var connectionString = await api.CriarBancoVazioAsync();
         await using var replicaA = CriarReplica(connectionString);
         await using var replicaB = CriarReplica(connectionString);
         using var servicoA = CriarServico(replicaA);
@@ -29,18 +29,7 @@ public sealed class MigracoesSimultaneasTests(ApiFixture api) : IAsyncLifetime
 
         await using var banco = NpgsqlDataSource.Create(connectionString);
         await using var comando = banco.CreateCommand("SELECT count(*) FROM public.\"__EFMigrationsHistory\"");
-        (await comando.ExecuteScalarAsync()).ShouldBe(1L);
-    }
-
-    private async Task<string> CriarBancoVazioAsync()
-    {
-        var nome = $"vazio_{Guid.NewGuid():N}";
-        await using var banco = NpgsqlDataSource.Create(api.ConnectionString);
-        await using var comando = banco.CreateCommand($"CREATE DATABASE {nome}");
-        await comando.ExecuteNonQueryAsync();
-
-        // Sem pool: a conexão não fica aberta depois do teste.
-        return new NpgsqlConnectionStringBuilder(api.ConnectionString) { Database = nome, Pooling = false }.ConnectionString;
+        (await comando.ExecuteScalarAsync()).ShouldBe(2L);
     }
 
     private static ServiceProvider CriarReplica(string connectionString) =>

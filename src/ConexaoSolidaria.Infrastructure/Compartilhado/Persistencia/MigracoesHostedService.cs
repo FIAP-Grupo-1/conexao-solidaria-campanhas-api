@@ -6,7 +6,8 @@ using Microsoft.Extensions.Logging;
 namespace ConexaoSolidaria.Infrastructure.Compartilhado.Persistencia;
 
 /// <summary>
-/// Aplica as migrations em segundo plano, sem limite de tentativas: banco fora do ar não pode virar reinício em laço.
+/// Aplica as migrations e os dados iniciais em segundo plano, sem limite de tentativas: banco fora do ar não pode virar
+/// reinício em laço.
 /// Entre réplicas vale o bloqueio do EF Core; a nova tentativa cobre a corrida na criação da tabela de histórico.
 /// </summary>
 internal sealed partial class MigracoesHostedService(
@@ -27,6 +28,10 @@ internal sealed partial class MigracoesHostedService(
                 var contexto = escopo.ServiceProvider.GetRequiredService<AppDbContext>();
                 await contexto.Database.MigrateAsync(stoppingToken);
 
+                // Antes de marcar como concluídas: a API não pode ficar pronta sem os dados iniciais.
+                foreach (var inicializador in escopo.ServiceProvider.GetServices<IInicializadorDeDados>())
+                    await inicializador.ExecutarAsync(stoppingToken);
+
                 estado.MarcarConcluidas();
                 LogMigracoesAplicadas();
                 return;
@@ -34,7 +39,7 @@ internal sealed partial class MigracoesHostedService(
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
                 var proxima = espera.Proxima();
-                LogFalhaAoMigrar(ex, proxima.TotalSeconds);
+                LogFalhaAoPreparar(ex, proxima.TotalSeconds);
                 await Task.Delay(proxima, timeProvider, stoppingToken);
             }
         }
@@ -44,6 +49,6 @@ internal sealed partial class MigracoesHostedService(
     private partial void LogMigracoesAplicadas();
 
     [LoggerMessage(EventId = 1001, Level = LogLevel.Warning,
-        Message = "Falha ao aplicar as migrations; nova tentativa em {EsperaSegundos} s")]
-    private partial void LogFalhaAoMigrar(Exception exception, double esperaSegundos);
+        Message = "Falha ao preparar o banco; nova tentativa em {EsperaSegundos} s")]
+    private partial void LogFalhaAoPreparar(Exception exception, double esperaSegundos);
 }

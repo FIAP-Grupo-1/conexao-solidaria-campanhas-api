@@ -12,6 +12,7 @@ public sealed class GlobalExceptionHandlerTests
     public static TheoryData<Exception, int, string> Casos => new()
     {
         { new ValidacaoDeTeste(), 400, Mensagem },
+        { new NaoAutenticadoDeTeste(), 401, Mensagem },
         { new NaoEncontradoDeTeste(), 404, Mensagem },
         { new ConflitoDeTeste(), 409, Mensagem },
         { new RegraDeTeste(), 422, Mensagem },
@@ -27,6 +28,8 @@ public sealed class GlobalExceptionHandlerTests
         GlobalExceptionHandler.Mapear(excecao).ShouldBe((status, detalhe));
 
     private sealed class ValidacaoDeTeste() : ValidacaoException(Mensagem);
+
+    private sealed class NaoAutenticadoDeTeste() : NaoAutenticadoException(Mensagem);
 
     private sealed class NaoEncontradoDeTeste() : NaoEncontradoException(Mensagem);
 
