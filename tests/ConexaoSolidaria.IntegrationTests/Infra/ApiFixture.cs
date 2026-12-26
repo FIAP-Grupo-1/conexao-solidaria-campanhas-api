@@ -53,6 +53,7 @@ public sealed class ApiFixture : IAsyncLifetime
             {
                 services.AddSingleton<ILogEventSink>(Logs);
                 services.AddSingleton<IStartupFilter, RotasDeErro>();
+                services.AddSingleton<IStartupFilter, RotasProtegidas>();
             });
         });
         _cliente = _api.CreateClient();
@@ -73,6 +74,13 @@ public sealed class ApiFixture : IAsyncLifetime
     /// <summary>Conexão própria do teste com o broker, fora da API.</summary>
     public Task<IConnection> ConectarAoRabbitMqAsync() =>
         new ConnectionFactory { Uri = new Uri(_rabbitMq.GetConnectionString()) }.CreateConnectionAsync();
+
+    /// <summary>Tudo o que o PostgreSQL escreveu desde que subiu.</summary>
+    public async Task<string> LerLogsDoPostgresAsync()
+    {
+        var (saida, erros) = await _postgres.GetLogsAsync();
+        return saida + erros;
+    }
 
     /// <summary>Banco sem nenhuma migration, no mesmo servidor. Devolve a connection string dele.</summary>
     public async Task<string> CriarBancoVazioAsync()
