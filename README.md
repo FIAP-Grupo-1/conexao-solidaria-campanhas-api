@@ -35,6 +35,9 @@ Para parar: `docker compose down`. Os dados ficam nos volumes.
 2. Copie o `accessToken` da resposta.
 3. Clique em **Authorize**, cole o token (sem a palavra `Bearer`) e confirme. Ele vale por 60 minutos.
 
+Nesta versão ainda não há rota protegida para chamar depois do **Authorize**: login e cadastro são abertos. As rotas de
+campanha vêm na próxima etapa.
+
 O doador se cadastra em `POST /api/v1/doadores` e entra pelo mesmo login.
 
 A conta do gestor vem da configuração e é conferida a cada subida:
