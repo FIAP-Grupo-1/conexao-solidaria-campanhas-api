@@ -143,6 +143,32 @@ public sealed class CampanhaTests
         campanha.MetaFinanceira.ToString(CultureInfo.InvariantCulture).ShouldBe(meta);
     }
 
+    // Separadores de linha e de parágrafo e os controles que invertem a direção do texto.
+    [Theory]
+    [InlineData(0x2028)]
+    [InlineData(0x2029)]
+    [InlineData(0x202A)]
+    [InlineData(0x202B)]
+    [InlineData(0x202C)]
+    [InlineData(0x202D)]
+    [InlineData(0x202E)]
+    [InlineData(0x2066)]
+    [InlineData(0x2067)]
+    [InlineData(0x2068)]
+    [InlineData(0x2069)]
+    public void Criar_QuandoTituloQuebraLinhaOuMudaADirecao_DeveLancar(int codigo) =>
+        Should.Throw<TituloInvalidoException>(() => Criar(Validos with { Titulo = $"abc{(char)codigo}def" }))
+            .Message.ShouldBe(Titulo);
+
+    // O emoji composto é unido pelo U+200D, que é da categoria de formatação.
+    [Fact]
+    public void Criar_QuandoTituloComEmojiComposto_DeveAceitar()
+    {
+        const string titulo = "Família \U0001F468\u200D\U0001F469\u200D\U0001F467 unida";
+
+        Criar(Validos with { Titulo = titulo }).Titulo.ShouldBe(titulo);
+    }
+
     [Fact]
     public void Criar_QuandoInicioETerminoSaoAgora_DeveAceitar() =>
         Criar(Validos with { DataInicio = Agora, DataFim = Agora }).DataFim.ShouldBe(Agora);

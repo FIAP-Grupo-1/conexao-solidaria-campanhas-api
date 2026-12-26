@@ -92,10 +92,16 @@ public sealed class Campanha
     private static string ValidarTitulo(string? valor)
     {
         var titulo = valor?.Trim() ?? "";
-        return titulo.Length is < TituloMinimo or > TituloMaximo || titulo.Any(char.IsControl)
+        return titulo.Length is < TituloMinimo or > TituloMaximo || titulo.Any(NaoCabeNoTitulo)
             ? throw new TituloInvalidoException()
             : titulo;
     }
+
+    // Além dos de controle: separadores de linha e de parágrafo e os que mudam a direção do texto. A categoria de
+    // formatação inteira não serve, porque os emojis compostos usam o U+200D.
+    private static bool NaoCabeNoTitulo(char caractere) =>
+        char.IsControl(caractere)
+        || caractere is (>= '\u2028' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
 
     private static string ValidarDescricao(string? valor)
     {
