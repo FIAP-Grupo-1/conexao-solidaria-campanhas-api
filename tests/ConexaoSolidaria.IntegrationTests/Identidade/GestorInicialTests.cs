@@ -83,6 +83,37 @@ public sealed class GestorInicialTests(ApiFixture api)
         log.Properties.Values.ShouldAllBe(valor => !valor.ToString().Contains(emailDoDoador));
     }
 
+    // Registrado depois do gestor inicial: se a API ficar pronta antes da hora, este inicializador enxerga.
+    [Fact]
+    public async Task ExecuteAsync_EnquantoOsDadosIniciaisNaoTerminam_NaoDeveFicarPronta()
+    {
+        var banco = await api.CriarBancoVazioAsync();
+        var sonda = new SondaDeProntidao();
+        await using var replica = new Replica(banco, Senha, registrar: services => services
+            .AddSingleton<IInicializadorDeDados>(provedor =>
+            {
+                sonda.Estado = provedor.GetRequiredService<EstadoMigracoes>();
+                return sonda;
+            }));
+
+        await replica.ExecutarAsync();
+
+        sonda.ProntaDuranteAExecucao.ShouldBe([false]);
+    }
+
+    private sealed class SondaDeProntidao : IInicializadorDeDados
+    {
+        public EstadoMigracoes? Estado { get; set; }
+
+        public List<bool> ProntaDuranteAExecucao { get; } = [];
+
+        public Task ExecutarAsync(CancellationToken cancellationToken)
+        {
+            ProntaDuranteAExecucao.Add(Estado!.Concluidas);
+            return Task.CompletedTask;
+        }
+    }
+
     private static async Task SubirAsync(string banco, string senha)
     {
         await using var replica = new Replica(banco, senha);
@@ -110,7 +141,11 @@ public sealed class GestorInicialTests(ApiFixture api)
         private readonly LogsColetados _logs = new();
         private readonly ServiceProvider _servicos;
 
-        public Replica(string banco, string senha, string email = ConfiguracaoDeTeste.GestorEmail)
+        public Replica(
+            string banco,
+            string senha,
+            string email = ConfiguracaoDeTeste.GestorEmail,
+            Action<IServiceCollection>? registrar = null)
         {
             var configuracao = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -121,11 +156,12 @@ public sealed class GestorInicialTests(ApiFixture api)
                 ["Seed:GestorEmail"] = email,
                 ["Seed:GestorPassword"] = senha,
             }).Build();
-            _servicos = new ServiceCollection()
+            var services = new ServiceCollection()
                 .AddLogging()
                 .AddSerilog((_, logger) => logger.WriteTo.Sink(_logs), preserveStaticLogger: true)
-                .AddInfrastructure(configuracao)
-                .BuildServiceProvider();
+                .AddInfrastructure(configuracao);
+            registrar?.Invoke(services);
+            _servicos = services.BuildServiceProvider();
         }
 
         /// <summary>Roda só o serviço das migrations, que termina sozinho.</summary>
