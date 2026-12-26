@@ -50,6 +50,7 @@ public sealed class DependenciasTests
     [InlineData("Domain", "Identidade", "Campanhas")]
     [InlineData("Domain", "Campanhas", "Identidade")]
     [InlineData("Domain", "Compartilhado", "Identidade", "Campanhas")]
+    [InlineData("Application", "Compartilhado", "Identidade", "Campanhas")]
     [InlineData("Application", "Identidade", "Campanhas")]
     [InlineData("Application", "Campanhas", "Identidade")]
     [InlineData("Infrastructure", "Identidade", "Campanhas")]
