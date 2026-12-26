@@ -77,6 +77,11 @@ public sealed class EntradaInvalidaTests(ApiSemDependencias api) : IClassFixture
     [InlineData(RotaDoCadastro, "foo")]
     [InlineData(RotaDoLogin, "utf-7")]
     [InlineData(RotaDoLogin, "\"utf8\"")]
+    // Entre aspas, com texto que não serve de nome sem elas.
+    [InlineData(RotaDoLogin, "\"a b\"")]
+    [InlineData(RotaDoCadastro, "\"utf-8;x\"")]
+    [InlineData(RotaDoLogin, "\"utf\\-8\"")]
+    [InlineData(RotaDoCadastro, "\"<x>\"")]
     public async Task Post_QuandoCharsetNaoEReconhecido_DeveResponder415(string rota, string charset)
     {
         using var conteudo = new ByteArrayContent("{}"u8.ToArray());
@@ -99,6 +104,7 @@ public sealed class EntradaInvalidaTests(ApiSemDependencias api) : IClassFixture
     [InlineData("utf-8")]
     [InlineData("\"utf-8\"")]
     [InlineData("\"UTF-8\"")]
+    [InlineData("\"\"")]
     public async Task Post_QuandoCharsetConhecido_DeveLerOCorpoComOuSemAspas(string charset)
     {
         using var conteudo = new ByteArrayContent("{}"u8.ToArray());

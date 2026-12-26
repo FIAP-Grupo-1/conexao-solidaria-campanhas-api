@@ -28,8 +28,15 @@ public static class CharsetMiddleware
         if (MediaTypeHeaderValue.TryParse(requisicao.ContentType, out var tipo)
             && tipo.Charset.StartsWith("\"", StringComparison.Ordinal))
         {
-            tipo.Charset = HeaderUtilities.RemoveQuotes(tipo.Charset);
-            requisicao.ContentType = tipo.ToString();
+            try
+            {
+                tipo.Charset = HeaderUtilities.RemoveQuotes(tipo.Charset);
+                requisicao.ContentType = tipo.ToString();
+            }
+            // O texto sem as aspas não é um valor de cabeçalho válido: continua com elas e leva 415.
+            catch (FormatException)
+            {
+            }
         }
     }
 
