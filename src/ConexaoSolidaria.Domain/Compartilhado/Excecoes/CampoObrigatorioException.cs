@@ -1,5 +1,3 @@
-using ConexaoSolidaria.Domain.Compartilhado.Excecoes;
-
-namespace ConexaoSolidaria.Domain.Identidade.Excecoes;
+namespace ConexaoSolidaria.Domain.Compartilhado.Excecoes;
 
 public sealed class CampoObrigatorioException(string campo) : ValidacaoException($"O campo {campo} é obrigatório.");
