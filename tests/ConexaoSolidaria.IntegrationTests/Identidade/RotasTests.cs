@@ -11,7 +11,20 @@ namespace ConexaoSolidaria.IntegrationTests.Identidade;
 public sealed class RotasTests(ApiSemDependencias api) : IClassFixture<ApiSemDependencias>
 {
     // Rota pública nova entra aqui de propósito, nunca por esquecimento.
-    private static readonly string[] AnonimasPermitidas = ["POST /api/v1/auth/login", "POST /api/v1/doadores"];
+    private static readonly string[] AnonimasPermitidas =
+        ["POST /api/v1/auth/login", "POST /api/v1/doadores", "GET /api/v1/painel/campanhas"];
+
+    // Rota protegida e a política dela: com a política errada, a rota abriria para o papel errado.
+    private static readonly string[] ComPolitica =
+    [
+        "POST /api/v1/campanhas GestorOng",
+        "GET /api/v1/campanhas GestorOng",
+        "PUT /api/v1/campanhas/{id:guid} GestorOng",
+        "GET /api/v1/campanhas/{id:guid} GestorOng",
+    ];
+
+    // As que custam um BCrypt por chamada.
+    private static readonly string[] ComLimite = ["POST /api/v1/auth/login", "POST /api/v1/doadores"];
 
     // Lista fechada do que fica fora da varredura. Toda outra rota é conferida, com ou sem o prefixo /api.
     private static readonly string[] ForaDaVarredura =
@@ -23,14 +36,21 @@ public sealed class RotasTests(ApiSemDependencias api) : IClassFixture<ApiSemDep
         var rotas = ListarRotasDaApi();
 
         rotas.Where(EhAnonima).Select(Descrever).ShouldBe(AnonimasPermitidas, ignoreOrder: true);
-        rotas.Where(rota => !EhAnonima(rota) && !TemPolitica(rota)).Select(Descrever).ShouldBeEmpty();
+        rotas.Where(rota => !EhAnonima(rota)).Select(rota => $"{Descrever(rota)} {LerPoliticas(rota)}")
+            .ShouldBe(ComPolitica, ignoreOrder: true);
     }
 
     [Fact]
-    public void Rotas_QuandoSaoAnonimas_DevemTerOLimiteDeRequisicoes() =>
-        ListarRotasDaApi().Where(EhAnonima)
-            .Select(rota => rota.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName)
-            .ShouldBe([LimiteDeRequisicoesConfig.Politica, LimiteDeRequisicoesConfig.Politica]);
+    public void Rotas_QuandoCustamBCrypt_DevemSerAsUnicasComLimiteDeRequisicoes()
+    {
+        var limitadas = ListarRotasDaApi()
+            .Where(rota => rota.Metadata.GetMetadata<EnableRateLimitingAttribute>() is not null)
+            .ToList();
+
+        limitadas.Select(Descrever).ShouldBe(ComLimite, ignoreOrder: true);
+        limitadas.ShouldAllBe(rota => rota.Metadata.GetMetadata<EnableRateLimitingAttribute>()!.PolicyName
+            == LimiteDeRequisicoesConfig.Politica);
+    }
 
     [Fact]
     public async Task Swagger_QuandoAberto_DeveTerEsquemaBearerECadeadoSoNasRotasComPolitica()
@@ -42,10 +62,13 @@ public sealed class RotasTests(ApiSemDependencias api) : IClassFixture<ApiSemDep
         esquema.GetProperty("scheme").GetString().ShouldBe("bearer");
         esquema.GetProperty("bearerFormat").GetString().ShouldBe("JWT");
 
-        var cadeado = LerOperacao(documento, RotasProtegidas.Gestor, "get").GetProperty("security");
-        cadeado[0].TryGetProperty("Bearer", out _).ShouldBeTrue();
-        LerOperacao(documento, "/api/v1/auth/login", "post").TryGetProperty("security", out _).ShouldBeFalse();
-        LerOperacao(documento, "/api/v1/doadores", "post").TryGetProperty("security", out _).ShouldBeFalse();
+        TemCadeado(documento, "/api/v1/campanhas", "post").ShouldBeTrue();
+        TemCadeado(documento, "/api/v1/campanhas", "get").ShouldBeTrue();
+        TemCadeado(documento, "/api/v1/campanhas/{id}", "put").ShouldBeTrue();
+        TemCadeado(documento, "/api/v1/campanhas/{id}", "get").ShouldBeTrue();
+        TemCadeado(documento, "/api/v1/painel/campanhas", "get").ShouldBeFalse();
+        TemCadeado(documento, "/api/v1/auth/login", "post").ShouldBeFalse();
+        TemCadeado(documento, "/api/v1/doadores", "post").ShouldBeFalse();
     }
 
     [Theory]
@@ -71,14 +94,19 @@ public sealed class RotasTests(ApiSemDependencias api) : IClassFixture<ApiSemDep
 
     private static bool EhAnonima(RouteEndpoint rota) => rota.Metadata.GetMetadata<IAllowAnonymous>() is not null;
 
-    private static bool TemPolitica(RouteEndpoint rota) =>
-        rota.Metadata.GetOrderedMetadata<IAuthorizeData>().Any(dado => !string.IsNullOrEmpty(dado.Policy));
+    // Sem política, o texto fica vazio e a comparação com a lista falha.
+    private static string LerPoliticas(RouteEndpoint rota) =>
+        string.Join(',', rota.Metadata.GetOrderedMetadata<IAuthorizeData>().Select(dado => dado.Policy));
 
     private static string Descrever(RouteEndpoint rota) =>
         $"{string.Join(',', rota.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["*"])} {Caminho(rota)}";
 
     private async Task<JsonDocument> LerSwaggerAsync() =>
         JsonDocument.Parse(await api.Cliente.GetStringAsync("/swagger/v1/swagger.json"));
+
+    private static bool TemCadeado(JsonDocument documento, string rota, string metodo) =>
+        LerOperacao(documento, rota, metodo).TryGetProperty("security", out var exigencias)
+        && exigencias[0].TryGetProperty("Bearer", out _);
 
     private static JsonElement LerOperacao(JsonDocument documento, string rota, string metodo) =>
         documento.RootElement.GetProperty("paths").GetProperty(rota).GetProperty(metodo);

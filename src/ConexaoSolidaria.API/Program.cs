@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using ConexaoSolidaria.API.Campanhas;
 using ConexaoSolidaria.API.Configuration;
 using ConexaoSolidaria.API.Identidade;
 using ConexaoSolidaria.Infrastructure.DependencyInjection;
@@ -16,6 +17,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddIdentidade();
+builder.Services.AddCampanhas();
 builder.Services.AddAutenticacaoConfig();
 builder.Services.AddLimiteDeRequisicoes(builder.Configuration);
 builder.Services.AddErros();
@@ -38,6 +40,8 @@ app.UseCharsetConhecido();
 app.MapHealthChecksConfig();
 app.MapAuthEndpoints();
 app.MapDoadoresEndpoints();
+app.MapCampanhasEndpoints();
+app.MapPainelEndpoints();
 
 app.Run();
 
