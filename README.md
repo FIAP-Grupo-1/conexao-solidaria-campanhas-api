@@ -27,6 +27,9 @@ Na primeira subida com o banco vazio, o log traz um `Error` do EF Core (evento 2
 Na primeira subida também podem sair avisos (`Warning`) de RabbitMQ indisponível (evento 2001), porque a API não espera
 o broker. É esperado se depois vier `Topologia do RabbitMQ declarada`.
 
+Se `/health/ready` for consultado enquanto a API ainda se prepara, o log traz `Error` do health check (evento 103) e da
+requisição respondida com 503. É esperado se depois o `ready` responder 200.
+
 Para parar: `docker compose down`. Os dados ficam nos volumes.
 
 ## Entrar como gestor pelo Swagger
