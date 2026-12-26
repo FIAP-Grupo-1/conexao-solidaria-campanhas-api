@@ -34,6 +34,7 @@ app.UseSwaggerConfig();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseCharsetConhecido();
 app.MapHealthChecksConfig();
 app.MapAuthEndpoints();
 app.MapDoadoresEndpoints();

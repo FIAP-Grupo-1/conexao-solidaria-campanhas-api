@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Serilog.Core;
 
 namespace ConexaoSolidaria.IntegrationTests.Infra;
 
@@ -27,6 +28,7 @@ public sealed class ApiSemDependencias : IDisposable
             builder.UsarIdentidade(limitePorMinuto);
             builder.ConfigureServices(services =>
             {
+                services.AddSingleton<ILogEventSink>(Logs);
                 services.AddSingleton<IStartupFilter, IpDeTeste>();
                 services.AddSingleton<IStartupFilter, RotasProtegidas>();
             });
@@ -37,6 +39,8 @@ public sealed class ApiSemDependencias : IDisposable
     public HttpClient Cliente { get; }
 
     public IServiceProvider Servicos => _api.Services;
+
+    public LogsColetados Logs { get; } = new();
 
     public void Dispose()
     {

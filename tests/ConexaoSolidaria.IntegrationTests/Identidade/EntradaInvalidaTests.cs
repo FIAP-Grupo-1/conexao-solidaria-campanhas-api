@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using ConexaoSolidaria.IntegrationTests.Infra;
+using Serilog.Events;
 
 namespace ConexaoSolidaria.IntegrationTests.Identidade;
 
@@ -67,6 +68,30 @@ public sealed class EntradaInvalidaTests(ApiSemDependencias api) : IClassFixture
 
         resposta.StatusCode.ShouldBe(HttpStatusCode.UnsupportedMediaType);
         resposta.Content.Headers.ContentType!.MediaType.ShouldBe("application/problem+json");
+    }
+
+    // utf-7 é reconhecido pelo nome, mas o .NET se recusa a usá-lo; entre aspas o ASP.NET não reconhece o nome.
+    [Theory]
+    [InlineData(RotaDoCadastro, "utf8")]
+    [InlineData(RotaDoLogin, "utf8")]
+    [InlineData(RotaDoCadastro, "foo")]
+    [InlineData(RotaDoLogin, "utf-7")]
+    [InlineData(RotaDoLogin, "\"utf-8\"")]
+    public async Task Post_QuandoCharsetNaoEReconhecido_DeveResponder415(string rota, string charset)
+    {
+        using var conteudo = new ByteArrayContent("{}"u8.ToArray());
+        conteudo.Headers.TryAddWithoutValidation("Content-Type", $"application/json; charset={charset}");
+
+        using var resposta = await api.Cliente.PostAsync(rota, conteudo);
+
+        var texto = await resposta.Content.ReadAsStringAsync();
+        resposta.StatusCode.ShouldBe(HttpStatusCode.UnsupportedMediaType, texto);
+        resposta.Content.Headers.ContentType!.MediaType.ShouldBe("application/problem+json");
+        using var problema = JsonDocument.Parse(texto);
+        var correlationId = problema.RootElement.GetProperty("correlationId").GetString()!;
+        var eventos = api.Logs.DaRequisicao(correlationId);
+        eventos.ShouldNotBeEmpty();
+        eventos.ShouldAllBe(evento => evento.Level < LogEventLevel.Error);
     }
 
     [Theory]
