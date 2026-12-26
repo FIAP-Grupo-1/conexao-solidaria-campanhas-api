@@ -24,6 +24,9 @@ em 200. O RabbitMQ parado não afeta nenhum dos dois.
 Na primeira subida com o banco vazio, o log traz um `Error` do EF Core (evento 20102, consulta a
 `__EFMigrationsHistory`, que ainda não existe). É esperado se depois vier `Migrations aplicadas`.
 
+Na primeira subida também podem sair avisos (`Warning`) de RabbitMQ indisponível (evento 2001), porque a API não espera
+o broker. É esperado se depois vier `Topologia do RabbitMQ declarada`.
+
 Para parar: `docker compose down`. Os dados ficam nos volumes.
 
 ## Testes
