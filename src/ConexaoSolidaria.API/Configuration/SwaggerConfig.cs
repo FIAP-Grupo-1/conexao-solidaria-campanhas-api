@@ -4,14 +4,28 @@ namespace ConexaoSolidaria.API.Configuration;
 
 public static class SwaggerConfig
 {
+    public const string EsquemaBearer = "Bearer";
+
     public static IServiceCollection AddSwaggerConfig(this IServiceCollection services)
     {
         services.AddEndpointsApiExplorer();
-        services.AddSwaggerGen(options => options.SwaggerDoc("v1", new OpenApiInfo
+        services.AddSwaggerGen(options =>
         {
-            Title = "Conexão Solidária — API de Campanhas",
-            Version = "v1",
-        }));
+            options.SwaggerDoc("v1", new OpenApiInfo
+            {
+                Title = "Conexão Solidária — API de Campanhas",
+                Version = "v1",
+            });
+            options.AddSecurityDefinition(EsquemaBearer, new OpenApiSecurityScheme
+            {
+                Type = SecuritySchemeType.Http,
+                Scheme = "bearer",
+                BearerFormat = "JWT",
+                Description = "Cole o accessToken devolvido pelo login, sem a palavra Bearer.",
+            });
+            options.OperationFilter<CadeadoOperationFilter>();
+            options.OperationFilter<ExemplosOperationFilter>();
+        });
 
         return services;
     }
