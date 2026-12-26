@@ -1,7 +1,10 @@
 using ConexaoSolidaria.Application.Campanhas;
 using ConexaoSolidaria.Application.Campanhas.CriarCampanha;
 using ConexaoSolidaria.Application.Campanhas.EditarCampanha;
+using ConexaoSolidaria.Application.Campanhas.ListarCampanhas;
+using ConexaoSolidaria.Application.Campanhas.ListarPainel;
 using ConexaoSolidaria.Application.Campanhas.ObterCampanha;
+using ConexaoSolidaria.Application.Compartilhado;
 using ConexaoSolidaria.Domain.Campanhas;
 using ConexaoSolidaria.Domain.Campanhas.Excecoes;
 using NSubstitute;
@@ -16,6 +19,7 @@ public sealed class CampanhaUseCasesTests
         " Campanha do Agasalho ", " Cobertores ", Agora.AddDays(-5), Agora.AddDays(30), 15000m, StatusCampanha.Ativa);
 
     private readonly ICampanhaRepository _repositorio = Substitute.For<ICampanhaRepository>();
+    private readonly IConsultaDeCampanhas _consulta = Substitute.For<IConsultaDeCampanhas>();
     private readonly RelogioFixo _relogio = new();
 
     [Fact]
@@ -94,6 +98,29 @@ public sealed class CampanhaUseCasesTests
     public Task Obter_QuandoNaoExiste_DeveLancarNaoEncontrada() =>
         Should.ThrowAsync<CampanhaNaoEncontradaException>(
             () => new ObterCampanhaUseCase(_repositorio).ExecuteAsync(Guid.NewGuid(), CancellationToken.None));
+
+    [Fact]
+    public async Task Listas_QuandoPaginacaoValida_DevemRepassarEDevolverAResposta()
+    {
+        var campanhas = new PaginaResponse<CampanhaResponse>([], 3, 10, 0);
+        var painel = new PaginaResponse<CampanhaDoPainelResponse>([], 3, 10, 0);
+        _consulta.ListarAsync(Paginacao.Criar(3, 10), Arg.Any<CancellationToken>()).Returns(campanhas);
+        _consulta.ListarPainelAsync(Paginacao.Criar(3, 10), Arg.Any<CancellationToken>()).Returns(painel);
+
+        (await new ListarCampanhasUseCase(_consulta).ExecuteAsync(3, 10, CancellationToken.None)).ShouldBeSameAs(campanhas);
+        (await new ListarPainelUseCase(_consulta).ExecuteAsync(3, 10, CancellationToken.None)).ShouldBeSameAs(painel);
+    }
+
+    [Fact]
+    public async Task Listas_QuandoPaginacaoInvalida_DevemLancarSemConsultar()
+    {
+        await Should.ThrowAsync<PaginacaoInvalidaException>(
+            () => new ListarCampanhasUseCase(_consulta).ExecuteAsync(0, 10, CancellationToken.None));
+        await Should.ThrowAsync<PaginacaoInvalidaException>(
+            () => new ListarPainelUseCase(_consulta).ExecuteAsync(1, 101, CancellationToken.None));
+
+        _consulta.ReceivedCalls().ShouldBeEmpty();
+    }
 
     private Task<CampanhaResponse> Editar(Guid id, SalvarCampanhaRequest request) =>
         new EditarCampanhaUseCase(_repositorio, _relogio).ExecuteAsync(id, request, CancellationToken.None);
