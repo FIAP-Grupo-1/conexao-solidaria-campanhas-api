@@ -38,9 +38,6 @@ Para parar: `docker compose down`. Os dados ficam nos volumes.
 2. Copie o `accessToken` da resposta.
 3. Clique em **Authorize**, cole o token (sem a palavra `Bearer`) e confirme. Ele vale por 60 minutos.
 
-Nesta versão ainda não há rota protegida para chamar depois do **Authorize**: login e cadastro são abertos. As rotas de
-campanha vêm na próxima etapa.
-
 O doador se cadastra em `POST /api/v1/doadores` e entra pelo mesmo login.
 
 Os quatro campos do cadastro são obrigatórios:
@@ -60,6 +57,50 @@ A conta do gestor vem da configuração e é conferida a cada subida:
 - trocar `GESTOR_EMAIL` cria outro gestor e **não** remove o antigo;
 - se o e-mail já for de um doador, nada muda e o log traz um `Error` (evento 1102);
 - trocar `JWT_KEY` invalida os tokens já emitidos. Todas as réplicas precisam da mesma chave.
+
+## Criar uma campanha pelo Swagger
+
+Depois do **Authorize** com o token do gestor:
+
+1. Em `POST /api/v1/campanhas`, envie o exemplo. A resposta 201 traz o `id`.
+2. Para editar, use `PUT /api/v1/campanhas/{id}` com os seis campos, não só o que mudou.
+3. `GET /api/v1/campanhas` lista as de todos os status. `GET /api/v1/painel/campanhas` é público e mostra só as `Ativa`.
+
+As duas listas aceitam `pagina` (de 1 a 1000000, padrão 1) e `tamanhoPagina` (de 1 a 100, padrão 20).
+
+Todos os campos são obrigatórios:
+
+- `titulo`: de 3 a 150 caracteres, sem quebra de linha;
+- `descricao`: de 1 a 2000 caracteres;
+- `dataInicio` e `dataFim`: data, hora e fuso, como `2027-01-31T23:59:59-03:00` ou `2027-02-01T02:59:59Z`. Sem o fuso, a
+  resposta é 400. A API guarda e devolve em UTC, sem fração de segundo;
+- `dataFim`: não pode ser anterior a `dataInicio` nem estar no passado. Na edição, o passado só é recusado se a data mudou:
+  uma campanha vencida ainda pode ser concluída;
+- `metaFinanceira`: maior que zero, com até 2 casas decimais;
+- `status`: `Ativa`, `Concluida` ou `Cancelada`, escrito exatamente assim. Pode mudar em qualquer sentido.
+
+A campanha não se encerra sozinha: vencida, ela continua `Ativa` e no painel até o gestor mudar o status.
+
+## Ver o total arrecadado mudar
+
+Só o Worker grava o total. Enquanto ele não existe, simule uma doação de R$ 150,00 com o SQL do contrato, trocando o id:
+
+```bash
+docker compose exec -T postgres psql -U conexao_solidaria -v campanha_id=COLE_O_ID_AQUI <<'SQL'
+WITH nova AS (
+    INSERT INTO arrecadacao.doacoes_processadas (doacao_id, campanha_id, valor)
+    VALUES (gen_random_uuid(), :'campanha_id', 150.00)
+    RETURNING campanha_id, valor
+)
+INSERT INTO arrecadacao.totais_campanha AS t (campanha_id, valor_total, atualizado_em)
+SELECT campanha_id, valor, now() FROM nova
+ON CONFLICT (campanha_id) DO UPDATE
+SET valor_total = t.valor_total + EXCLUDED.valor_total,
+    atualizado_em = EXCLUDED.atualizado_em;
+SQL
+```
+
+Consulte `GET /api/v1/painel/campanhas` de novo: `valorTotalArrecadado` aumenta a cada execução.
 
 ## Limite de login e cadastro
 
