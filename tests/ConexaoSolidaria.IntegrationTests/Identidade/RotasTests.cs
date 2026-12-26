@@ -11,6 +11,10 @@ namespace ConexaoSolidaria.IntegrationTests.Identidade;
 
 public sealed class RotasTests(ApiSemDependencias api) : IClassFixture<ApiSemDependencias>
 {
+    private const string ExemploDeCampanha =
+        "Campanha do Agasalho;Arrecadação para a compra de cobertores e roupas de frio.;"
+        + "2027-01-10T08:00:00-03:00;2030-12-31T23:59:59-03:00;15000.00;Ativa";
+
     // Rota pública nova entra aqui de propósito, nunca por esquecimento.
     private static readonly string[] AnonimasPermitidas =
         ["POST /api/v1/auth/login", "POST /api/v1/doadores", "GET /api/v1/painel/campanhas"];
@@ -104,16 +108,18 @@ public sealed class RotasTests(ApiSemDependencias api) : IClassFixture<ApiSemDep
     }
 
     [Theory]
-    [InlineData("/api/v1/auth/login", "maria@example.com;exemplo de senha")]
-    [InlineData("/api/v1/doadores", "Maria Exemplo;maria@example.com;529.982.247-25;exemplo de senha")]
-    public async Task Swagger_QuandoAberto_DeveTrazerExemploFicticio(string rota, string valores)
+    [InlineData("/api/v1/auth/login", "post", "maria@example.com;exemplo de senha")]
+    [InlineData("/api/v1/doadores", "post", "Maria Exemplo;maria@example.com;529.982.247-25;exemplo de senha")]
+    [InlineData("/api/v1/campanhas", "post", ExemploDeCampanha)]
+    [InlineData("/api/v1/campanhas/{id}", "put", ExemploDeCampanha)]
+    public async Task Swagger_QuandoAberto_DeveTrazerExemploFicticio(string rota, string metodo, string valores)
     {
         using var documento = await LerSwaggerAsync();
 
-        var exemplo = LerOperacao(documento, rota, "post")
+        var exemplo = LerOperacao(documento, rota, metodo)
             .GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("example");
 
-        exemplo.EnumerateObject().Select(campo => campo.Value.GetString()).ShouldBe(valores.Split(';'));
+        exemplo.EnumerateObject().Select(campo => campo.Value.ToString()).ShouldBe(valores.Split(';'));
     }
 
     // Compara o campo inteiro: um nullable a mais também reprova.
