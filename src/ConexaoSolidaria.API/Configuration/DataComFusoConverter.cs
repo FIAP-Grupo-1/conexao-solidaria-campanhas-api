@@ -24,6 +24,7 @@ internal sealed partial class DataComFusoConverter : JsonConverter<DateTimeOffse
     public override void Write(Utf8JsonWriter writer, DateTimeOffset value, JsonSerializerOptions options) =>
         writer.WriteStringValue(value.UtcDateTime.ToString(FormatoDeSaida, CultureInfo.InvariantCulture));
 
-    [GeneratedRegex(@"T.*(Z|[+-][0-9]{2}:[0-9]{2})\z", RegexOptions.CultureInvariant)]
+    // Ancorada no primeiro T: sem a âncora, cada T do texto era um novo ponto de partida e o custo ficava quadrático.
+    [GeneratedRegex(@"\A[^T]*T.*(Z|[+-][0-9]{2}:[0-9]{2})\z", RegexOptions.CultureInvariant)]
     private static partial Regex TerminaComFuso();
 }
