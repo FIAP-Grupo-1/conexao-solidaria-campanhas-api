@@ -73,12 +73,27 @@ public sealed class ApiFixture : IAsyncLifetime
     public Task<IConnection> ConectarAoRabbitMqAsync() =>
         new ConnectionFactory { Uri = new Uri(_rabbitMq.GetConnectionString()) }.CreateConnectionAsync();
 
+    /// <summary>Banco sem nenhuma migration, no mesmo servidor. Devolve a connection string dele.</summary>
+    public async Task<string> CriarBancoVazioAsync()
+    {
+        var nome = $"vazio_{Guid.NewGuid():N}";
+        await using var banco = NpgsqlDataSource.Create(ConnectionString);
+        await using var comando = banco.CreateCommand($"CREATE DATABASE {nome}");
+        await comando.ExecuteNonQueryAsync();
+
+        // Sem pool: a conexão não fica aberta depois do teste.
+        return new NpgsqlConnectionStringBuilder(ConnectionString) { Database = nome, Pooling = false }.ConnectionString;
+    }
+
     /// <summary>Chamado antes de cada teste: nenhum enxerga dados deixados por outro.</summary>
     public async Task LimparAsync()
     {
         await using var banco = NpgsqlDataSource.Create(ConnectionString);
         await using var comando = banco.CreateCommand(
-            "TRUNCATE arrecadacao.totais_campanha, arrecadacao.doacoes_processadas");
+            """
+            TRUNCATE arrecadacao.totais_campanha, arrecadacao.doacoes_processadas;
+            DELETE FROM identidade.usuarios WHERE papel = 'Doador';
+            """);
         await comando.ExecuteNonQueryAsync();
 
         await using var conexao = await ConectarAoRabbitMqAsync();
