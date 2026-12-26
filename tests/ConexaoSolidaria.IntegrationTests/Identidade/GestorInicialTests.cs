@@ -28,7 +28,7 @@ public sealed class GestorInicialTests(ApiFixture api)
         await Task.WhenAll(replicaA.ExecutarAsync(), replicaB.ExecutarAsync());
 
         (await ContarAsync(banco, "identidade.usuarios WHERE papel = 'GestorONG'")).ShouldBe(1L);
-        (await ContarAsync(banco, "public.\"__EFMigrationsHistory\"")).ShouldBe(2L);
+        (await ContarAsync(banco, "public.\"__EFMigrationsHistory\"")).ShouldBe(3L);
         replicaA.Eventos(1100).Concat(replicaB.Eventos(1100)).Count().ShouldBe(1);
     }
 
