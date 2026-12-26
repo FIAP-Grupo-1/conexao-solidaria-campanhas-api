@@ -48,6 +48,7 @@ public sealed class ApiFixture : IAsyncLifetime
             builder.UseSetting("RabbitMq:Port", _rabbitMq.GetMappedPublicPort(5672).ToString());
             builder.UseSetting("RabbitMq:Username", "teste");
             builder.UseSetting("RabbitMq:Password", _senhaRabbitMq);
+            builder.UsarIdentidade();
             builder.ConfigureServices(services =>
             {
                 services.AddSingleton<ILogEventSink>(Logs);
