@@ -27,6 +27,15 @@ public sealed class BCryptServicoDeSenhaTests
     [Fact]
     public void Verificar_QuandoHashNulo_DeveDevolverFalse() => Servico.Verificar(Senha, null).ShouldBeFalse();
 
+    // Só quem compara com o hash de descarte tropeça no formato inválido dele.
+    [Fact]
+    public void Verificar_QuandoHashNulo_DeveCompararComOHashDeDescarte()
+    {
+        var servico = new BCryptServicoDeSenha("hash inválido");
+
+        Should.Throw<BCrypt.Net.SaltParseException>(() => servico.Verificar(Senha, null));
+    }
+
     private static void ConferirFormato(string hash)
     {
         hash.ShouldStartWith("$2a$12$");

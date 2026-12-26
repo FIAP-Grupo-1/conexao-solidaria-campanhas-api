@@ -8,8 +8,15 @@ internal sealed class BCryptServicoDeSenha : IServicoDeSenha
     // Fixo no código: um custo menor por configuração seria um risco sem ganho.
     private const int Custo = 12;
 
-    internal string HashDeDescarte { get; } =
-        BCrypt.Net.BCrypt.HashPassword(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), Custo);
+    public BCryptServicoDeSenha()
+        : this(BCrypt.Net.BCrypt.HashPassword(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), Custo))
+    {
+    }
+
+    // Para os testes provarem, sem cronômetro, que o hash de descarte entra na comparação.
+    internal BCryptServicoDeSenha(string hashDeDescarte) => HashDeDescarte = hashDeDescarte;
+
+    internal string HashDeDescarte { get; }
 
     public string GerarHash(string senha) => BCrypt.Net.BCrypt.HashPassword(senha, Custo);
 
