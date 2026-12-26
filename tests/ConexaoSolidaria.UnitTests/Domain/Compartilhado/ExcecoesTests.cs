@@ -9,6 +9,7 @@ public sealed class ExcecoesTests
     public static TheoryData<Exception, Type> Bases => new()
     {
         { new ValidacaoDeTeste(), typeof(ValidacaoException) },
+        { new NaoAutenticadoDeTeste(), typeof(NaoAutenticadoException) },
         { new NaoEncontradoDeTeste(), typeof(NaoEncontradoException) },
         { new ConflitoDeTeste(), typeof(ConflitoException) },
         { new RegraDeTeste(), typeof(RegraNegocioException) },
@@ -26,6 +27,8 @@ public sealed class ExcecoesTests
     }
 
     private sealed class ValidacaoDeTeste() : ValidacaoException(Mensagem);
+
+    private sealed class NaoAutenticadoDeTeste() : NaoAutenticadoException(Mensagem);
 
     private sealed class NaoEncontradoDeTeste() : NaoEncontradoException(Mensagem);
 

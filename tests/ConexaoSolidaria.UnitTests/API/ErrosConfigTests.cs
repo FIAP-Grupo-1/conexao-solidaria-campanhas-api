@@ -37,6 +37,23 @@ public sealed class ErrosConfigTests
         corpo.RootElement.GetProperty("correlationId").GetString().ShouldBe("correlacao-de-teste");
     }
 
+    [Theory]
+    [InlineData(StatusCodes.Status401Unauthorized, "Não autenticado")]
+    [InlineData(StatusCodes.Status403Forbidden, "Acesso negado")]
+    [InlineData(StatusCodes.Status429TooManyRequests, "Muitas requisições")]
+    public async Task TryWriteAsync_QuandoStatusDeAcesso_DeveUsarOTituloDoCatalogo(int status, string titulo)
+    {
+        await using var provedor = MontarProvedor();
+        var contexto = MontarContexto(provedor, accept: null);
+        contexto.Response.StatusCode = status;
+
+        await provedor.GetRequiredService<IProblemDetailsService>().TryWriteAsync(
+            new ProblemDetailsContext { HttpContext = contexto, ProblemDetails = { Status = status } });
+
+        using var corpo = LerCorpo(contexto);
+        corpo.RootElement.GetProperty("title").GetString().ShouldBe(titulo);
+    }
+
     private static ServiceProvider MontarProvedor()
     {
         var services = new ServiceCollection();

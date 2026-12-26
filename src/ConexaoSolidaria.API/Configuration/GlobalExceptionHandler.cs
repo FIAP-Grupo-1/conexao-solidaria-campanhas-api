@@ -34,6 +34,7 @@ public sealed partial class GlobalExceptionHandler(
     internal static (int Status, string? Detalhe) Mapear(Exception exception) => exception switch
     {
         ValidacaoException => (StatusCodes.Status400BadRequest, exception.Message),
+        NaoAutenticadoException => (StatusCodes.Status401Unauthorized, exception.Message),
         NaoEncontradoException => (StatusCodes.Status404NotFound, exception.Message),
         ConflitoException => (StatusCodes.Status409Conflict, exception.Message),
         RegraNegocioException => (StatusCodes.Status422UnprocessableEntity, exception.Message),

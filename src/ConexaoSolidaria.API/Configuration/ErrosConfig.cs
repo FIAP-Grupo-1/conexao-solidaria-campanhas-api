@@ -23,9 +23,12 @@ public static class ErrosConfig
     private static string? ObterTitulo(int? status) => status switch
     {
         StatusCodes.Status400BadRequest => "Requisição inválida",
+        StatusCodes.Status401Unauthorized => "Não autenticado",
+        StatusCodes.Status403Forbidden => "Acesso negado",
         StatusCodes.Status404NotFound => "Recurso não encontrado",
         StatusCodes.Status409Conflict => "Conflito",
         StatusCodes.Status422UnprocessableEntity => "Regra de negócio violada",
+        StatusCodes.Status429TooManyRequests => "Muitas requisições",
         StatusCodes.Status500InternalServerError => "Erro interno",
         _ => null,
     };
