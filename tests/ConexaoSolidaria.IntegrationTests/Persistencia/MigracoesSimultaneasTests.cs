@@ -29,7 +29,7 @@ public sealed class MigracoesSimultaneasTests(ApiFixture api) : IAsyncLifetime
 
         await using var banco = NpgsqlDataSource.Create(connectionString);
         await using var comando = banco.CreateCommand("SELECT count(*) FROM public.\"__EFMigrationsHistory\"");
-        (await comando.ExecuteScalarAsync()).ShouldBe(3L);
+        (await comando.ExecuteScalarAsync()).ShouldBe(4L);
     }
 
     private static ServiceProvider CriarReplica(string connectionString) =>

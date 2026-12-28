@@ -100,7 +100,8 @@ public sealed class ApiFixture : IAsyncLifetime
         await using var banco = NpgsqlDataSource.Create(ConnectionString);
         await using var comando = banco.CreateCommand(
             """
-            TRUNCATE campanhas.campanhas, arrecadacao.totais_campanha, arrecadacao.doacoes_processadas;
+            TRUNCATE campanhas.campanhas, campanhas.doacoes, campanhas.outbox,
+                arrecadacao.totais_campanha, arrecadacao.doacoes_processadas;
             DELETE FROM identidade.usuarios WHERE papel = 'Doador';
             """);
         await comando.ExecuteNonQueryAsync();
