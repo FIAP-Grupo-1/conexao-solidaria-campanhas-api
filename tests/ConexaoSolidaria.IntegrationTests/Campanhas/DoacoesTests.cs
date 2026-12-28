@@ -219,6 +219,43 @@ public sealed class DoacoesTests(ApiFixture api) : IAsyncLifetime
         await ReceberAsync();
     }
 
+    // Doações seguidas, cada uma entrando antes de a anterior terminar, não podem adiar a edição.
+    [Fact]
+    public async Task Put_QuandoHaDoacoesContinuas_DeveCancelarSemEsperarQueElasParem()
+    {
+        const int simultaneas = 20;
+        // Com a fila, a edição leva milissegundos; sem ela, espera as doações pararem. A folga é para máquina lenta.
+        var prazo = TimeSpan.FromSeconds(5);
+        var campanha = await api.Cliente.CriarCampanhaAsync(_gestor);
+        using var fim = new CancellationTokenSource();
+        var doadores = Enumerable.Range(0, simultaneas).Select(_ => DoarAteRecusarAsync(campanha, fim.Token)).ToArray();
+        long aceitasNoCancelamento;
+        try
+        {
+            await Esperar.AteAsync(
+                async () => await _banco.ContarAsync(BancoDeDoacoes.ContarDoacoes) >= 5 * simultaneas, Limite);
+
+            using var resposta = await api.Cliente.ChamarAsync(
+                HttpMethod.Put,
+                $"{ClienteDeCampanhas.Rota}/{campanha}",
+                _gestor,
+                ClienteDeCampanhas.CorpoValido(status: "Cancelada").ToJsonString()).WaitAsync(prazo);
+
+            resposta.StatusCode.ShouldBe(HttpStatusCode.OK);
+            aceitasNoCancelamento = await _banco.ContarAsync(BancoDeDoacoes.ContarDoacoes);
+            // Cada doador só para quando é recusado.
+            (await Task.WhenAll(doadores).WaitAsync(Limite))
+                .ShouldAllBe(status => status == HttpStatusCode.UnprocessableEntity);
+        }
+        finally
+        {
+            await fim.CancelAsync();
+            await Task.WhenAll(doadores);
+        }
+
+        (await _banco.ContarAsync(BancoDeDoacoes.ContarDoacoes)).ShouldBe(aceitasNoCancelamento);
+    }
+
     [Fact]
     public async Task GravarAsync_QuandoOOutboxFalha_NaoDeveGravarADoacao()
     {
@@ -257,6 +294,19 @@ public sealed class DoacoesTests(ApiFixture api) : IAsyncLifetime
             .Where(evento => $"{evento.RenderMessage()} {string.Join(' ', evento.Properties)} {evento.Exception}"
                 .Contains(valor, StringComparison.Ordinal))
             .ShouldBeEmpty();
+    }
+
+    private async Task<HttpStatusCode> DoarAteRecusarAsync(Guid campanha, CancellationToken fim)
+    {
+        HttpStatusCode status;
+        do
+        {
+            using var resposta = await api.Cliente.DoarAsync(_doador, campanha);
+            status = resposta.StatusCode;
+        }
+        while (status == HttpStatusCode.Accepted && !fim.IsCancellationRequested);
+
+        return status;
     }
 
     private async Task DeveRecusarSemGravarAsync(Guid campanha, HttpStatusCode status, string detalhe)

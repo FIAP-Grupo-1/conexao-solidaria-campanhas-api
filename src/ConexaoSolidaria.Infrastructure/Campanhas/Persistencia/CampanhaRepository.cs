@@ -16,9 +16,13 @@ internal sealed class CampanhaRepository(AppDbContext contexto) : ICampanhaRepos
     }
 
     // Update marca todas as colunas. Gravar só o que mudou misturaria duas edições simultâneas num estado que ninguém pediu.
-    public Task AtualizarAsync(Campanha campanha, CancellationToken ct)
+    public async Task AtualizarAsync(Campanha campanha, CancellationToken ct)
     {
+        await using var transacao = await contexto.Database.BeginTransactionAsync(ct);
+        // Fila justa: sem isto, doações seguidas (FOR SHARE) adiam a edição sem fim.
+        await contexto.Database.ExecuteSqlAsync($"LOCK TABLE campanhas.campanhas IN EXCLUSIVE MODE", ct);
         contexto.Update(campanha);
-        return contexto.SaveChangesAsync(ct);
+        await contexto.SaveChangesAsync(ct);
+        await transacao.CommitAsync(ct);
     }
 }
