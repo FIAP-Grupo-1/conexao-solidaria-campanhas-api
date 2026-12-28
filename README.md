@@ -51,6 +51,33 @@ ou `RABBITMQ_UI_PORT` no `.env` e rode `docker compose up -d`. Na primeira subid
 Se a API já estava no ar, ela continua aceitando doações. As que foram feitas nesse meio-tempo saem sozinhas, em até 90 s depois que o RabbitMQ voltar.
 Não use `docker compose down -v` para tentar resolver: ele apaga os volumes, com todas as contas, campanhas e doações.
 
+## Rodar com `dotnet run`
+
+Para desenvolver, a API roda no computador e só o PostgreSQL e o RabbitMQ ficam no Docker. É preciso o SDK do .NET 10.
+Preencha o `.env` como na seção anterior: o `docker compose` exige todas as variáveis, mesmo para subir só esses dois.
+
+```bash
+docker compose up -d postgres rabbitmq
+```
+
+A API não lê o `.env`. Guarde a configuração nos `user-secrets`, que ficam fora do repositório, trocando os valores entre
+`< >` (entre aspas simples, no Git Bash ou no PowerShell). As senhas do banco e do broker são as do `.env`:
+
+```bash
+dotnet user-secrets set --project src/ConexaoSolidaria.API "ConnectionStrings:DefaultConnection" 'Host=localhost;Port=5433;Database=conexao_solidaria;Username=conexao_solidaria;Password=<POSTGRES_PASSWORD>'
+dotnet user-secrets set --project src/ConexaoSolidaria.API "RabbitMq:Username" 'conexao_solidaria'
+dotnet user-secrets set --project src/ConexaoSolidaria.API "RabbitMq:Password" '<RABBITMQ_PASSWORD>'
+dotnet user-secrets set --project src/ConexaoSolidaria.API "Jwt:Key" '<chave com 32 bytes ou mais>'
+dotnet user-secrets set --project src/ConexaoSolidaria.API "Seed:GestorEmail" 'gestor@example.com'
+dotnet user-secrets set --project src/ConexaoSolidaria.API "Seed:GestorPassword" '<senha de 8 caracteres ou mais>'
+dotnet run --project src/ConexaoSolidaria.API
+```
+
+A API sobe em <http://localhost:5080>, com o Swagger em <http://localhost:5080/swagger>. O
+[`launchSettings.json`](src/ConexaoSolidaria.API/Properties/launchSettings.json) define o ambiente `Development` (sem ele os
+`user-secrets` não são lidos), liga o Swagger e usa a porta 5673 do RabbitMQ. Se você mudou as portas no `.env`, ajuste a
+connection string e, para o RabbitMQ, o `launchSettings.json`.
+
 ## Entrar como gestor pelo Swagger
 
 1. Em `POST /api/v1/auth/login`, envie o `GESTOR_EMAIL` e a `GESTOR_PASSWORD` do seu `.env`.
