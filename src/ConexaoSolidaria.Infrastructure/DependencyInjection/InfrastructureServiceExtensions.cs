@@ -7,6 +7,7 @@ using ConexaoSolidaria.Domain.Campanhas;
 using ConexaoSolidaria.Domain.Identidade;
 using ConexaoSolidaria.Domain.Identidade.Excecoes;
 using ConexaoSolidaria.Infrastructure.Campanhas.Mensageria;
+using ConexaoSolidaria.Infrastructure.Campanhas.Outbox;
 using ConexaoSolidaria.Infrastructure.Campanhas.Persistencia;
 using ConexaoSolidaria.Infrastructure.Compartilhado.Mensageria;
 using ConexaoSolidaria.Infrastructure.Compartilhado.Persistencia;
@@ -52,6 +53,7 @@ public static class InfrastructureServiceExtensions
     private static void AdicionarMensageria(IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<RabbitMqOptions>(configuration.GetSection(RabbitMqOptions.SectionName));
+        services.AddSingleton<PublicadorDoOutbox>();
         services.AddHostedService<TopologiaHostedService>();
     }
 
