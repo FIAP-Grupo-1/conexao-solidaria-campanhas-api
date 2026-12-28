@@ -1,0 +1,28 @@
+MODELO: não preencha este arquivo. Copie para relatorio-de-entrega.txt (o Git ignora) e troque cada PREENCHER na cópia.
+
+RELATÓRIO DE ENTREGA
+Hackathon FIAP, Fase 5
+Projeto: Conexão Solidária
+
+NOME DO GRUPO
+PREENCHER
+
+PARTICIPANTES (nome completo - usuário no Discord)
+1. PREENCHER - PREENCHER
+2. PREENCHER - PREENCHER
+3. PREENCHER - PREENCHER
+4. PREENCHER - PREENCHER
+5. PREENCHER - PREENCHER
+
+DOCUMENTAÇÃO
+Pasta: https://github.com/FIAP-Grupo-1/conexao-solidaria-campanhas-api/tree/main/docs
+Diagrama da arquitetura: https://github.com/FIAP-Grupo-1/conexao-solidaria-campanhas-api/blob/main/docs/arquitetura.png
+Escolha do banco de dados: https://github.com/FIAP-Grupo-1/conexao-solidaria-campanhas-api/blob/main/docs/escolha-do-banco.pdf
+
+REPOSITÓRIOS
+API de Campanhas: https://github.com/FIAP-Grupo-1/conexao-solidaria-campanhas-api
+Worker de Doações: PREENCHER
+Outros (Kubernetes, observabilidade): PREENCHER
+
+VÍDEO DE DEMONSTRAÇÃO (até 15 minutos)
+PREENCHER

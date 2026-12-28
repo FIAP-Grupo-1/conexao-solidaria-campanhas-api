@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Conexão Solidária: escolha do banco de dados</title>
+<!-- Depois de editar, gere o PDF de novo: docs/gerar-documentos.ps1 (comando no README). -->
+<style>
+  @page { size: A4; margin: 18mm 18mm 16mm; }
+  body { margin: 0; font: 10.5pt/1.45 "Segoe UI", Arial, sans-serif; color: #1f2937; }
+  h1 { margin: 0 0 2pt; font-size: 20pt; line-height: 1.2; }
+  h2 { margin: 15pt 0 5pt; font-size: 13.5pt; color: #1e3a8a; break-after: avoid; }
+  p { margin: 0 0 7pt; orphans: 3; widows: 3; }
+  .sub { color: #4b5563; margin-bottom: 12pt; }
+  .resumo { border-left: 3pt solid #1e3a8a; background: #eff6ff; padding: 8pt 10pt; }
+  .resumo p:last-child { margin: 0; }
+  table { width: 100%; border-collapse: collapse; margin: 4pt 0 8pt; font-size: 9.5pt; }
+  th, td { border: 0.75pt solid #cbd5e1; padding: 5pt 6pt; text-align: left; vertical-align: top; }
+  th { background: #f1f5f9; }
+  tr { break-inside: avoid; }
+  thead { display: table-header-group; }
+  ul { margin: 0 0 7pt; padding-left: 15pt; }
+  li { margin-bottom: 3pt; }
+  code { font: 9pt Consolas, "Courier New", monospace; }
+</style>
+</head>
+<body>
+<h1>Escolha do banco de dados</h1>
+<p class="sub">Conexão Solidária, Hackathon FIAP (Fase 5). Documento do repositório <code>conexao-solidaria-campanhas-api</code>.</p>
+
+<div class="resumo">
+<p><strong>Decisão:</strong> um banco relacional, o PostgreSQL 17, para a API de Campanhas e para o Worker de Doações.</p>
+<p><strong>Motivo principal:</strong> a doação e o aviso de que ela aconteceu precisam ser gravados juntos, ou nenhum dos dois.
+Valor em dinheiro, e-mail único e campanha cancelada no meio de uma doação também pedem garantias do próprio banco.</p>
+</div>
+
+<h2>1. O que o sistema guarda</h2>
+<p>O enunciado fala em “bancos de dados”. O grupo usa um só, dividido em três schemas. Cada schema tem um dono claro:</p>
+<table>
+<thead><tr><th>Schema</th><th>Tabelas</th><th>Quem grava</th></tr></thead>
+<tbody>
+<tr><td><code>identidade</code></td><td><code>usuarios</code>: doadores e gestores, com a senha em hash BCrypt</td><td>API</td></tr>
+<tr><td><code>campanhas</code></td><td><code>campanhas</code>, <code>doacoes</code> e <code>outbox</code> (eventos a publicar)</td><td>API</td></tr>
+<tr><td><code>arrecadacao</code></td><td><code>totais_campanha</code> e <code>doacoes_processadas</code></td><td>só o Worker; a API cria as tabelas e lê o total no painel</td></tr>
+</tbody>
+</table>
+<p>O Worker está em desenvolvimento pelo grupo. As tabelas dele já existem, e o comando de gravação está no contrato
+<code>docs/contrato-doacao-recebida.md</code>, conferido pelos testes da API.</p>
+
+<h2>2. Por que o PostgreSQL atende</h2>
+<table>
+<thead><tr><th style="width:27%">Necessidade</th><th>Como o PostgreSQL resolve</th><th style="width:30%">Onde está no código</th></tr></thead>
+<tbody>
+<tr><td>Doação aceita não pode se perder, mesmo com o RabbitMQ parado</td>
+<td>A doação e o evento entram na mesma transação. Um publicador envia depois o que ficou pendente na tabela <code>outbox</code>.</td>
+<td><code>GravadorDeDoacoes</code>, <code>PublicadorDoOutbox</code></td></tr>
+<tr><td>Dois cadastros simultâneos com o mesmo e-mail</td>
+<td>O índice único deixa passar um só. Conferir antes, no código, não bastaria.</td>
+<td>índice <code>ux_usuarios_email</code></td></tr>
+<tr><td>Valores em dinheiro sem erro de arredondamento</td>
+<td>O tipo <code>numeric(18,2)</code> é decimal exato, e o banco recusa doação com valor zero ou negativo.</td>
+<td><code>DoacaoConfiguration</code>, <code>TotalCampanhaConfiguration</code></td></tr>
+<tr><td>Doação e cancelamento da campanha no mesmo instante</td>
+<td>A doação bloqueia a linha da campanha com <code>FOR SHARE</code>: o cancelamento espera, e duas doações não esperam uma pela outra.</td>
+<td><code>GravadorDeDoacoes</code>, <code>CampanhaRepository</code></td></tr>
+<tr><td>Mais de uma réplica da API publicando eventos</td>
+<td><code>FOR UPDATE SKIP LOCKED</code> faz cada réplica pegar eventos diferentes.</td>
+<td><code>PublicadorDoOutbox</code></td></tr>
+<tr><td>Mensagem repetida não pode somar duas vezes</td>
+<td>A chave primária em <code>doacao_id</code> e um único comando com <code>ON CONFLICT</code> registram a doação e somam o total.</td>
+<td>contrato, seção 6, a ser usado pelo Worker</td></tr>
+</tbody>
+</table>
+<p>Há também um motivo prático: o PostgreSQL é gratuito, tem imagem oficial de contêiner e um provedor maduro
+para o Entity Framework Core, o Npgsql. O ambiente inteiro sobe no computador com Docker Compose.</p>
+
+<h2>3. Alternativas avaliadas</h2>
+<table>
+<thead><tr><th style="width:16%">Opção</th><th>A favor</th><th>Por que não foi escolhida</th></tr></thead>
+<tbody>
+<tr><td>MongoDB</td>
+<td>Esquema flexível e boa leitura de documentos inteiros. Também tem transação entre documentos e índice único.</td>
+<td>A transação exige um replica set, o que complica o ambiente local. Os dados daqui têm formato fixo e se relacionam:
+a flexibilidade não seria usada.</td></tr>
+<tr><td>SQL Server</td>
+<td>Transação, tipo decimal, índice único e bloqueio de linha equivalentes. Integração muito boa com .NET.</td>
+<td>Atenderia aos requisitos. Pesa mais no cluster local: pede pelo menos 2 GB de memória. Em produção,
+as edições sem limite de recursos são pagas.</td></tr>
+<tr><td>PostgreSQL e MongoDB juntos</td>
+<td>O painel poderia ter um banco só para leitura.</td>
+<td>Seriam dois bancos para instalar, monitorar e manter iguais. O painel lê poucas colunas com uma junção simples,
+e não há medida que justifique o custo.</td></tr>
+</tbody>
+</table>
+
+<h2>4. O que esta escolha custa</h2>
+<ul>
+<li><strong>Ponto único de falha:</strong> com o PostgreSQL parado, a API não consegue atender, e o Worker não poderá somar. No MVP há uma instância só, sem réplica.</li>
+<li><strong>Banco compartilhado:</strong> a API e o Worker usam o mesmo servidor. A separação é por schema e por
+contrato; hoje o usuário do banco é o mesmo, então o banco não impede uma escrita indevida.</li>
+<li><strong>Conexões divididas:</strong> o PostgreSQL aceita 100 conexões por padrão. No Docker Compose, cada API usa no máximo 30, para sobrar
+espaço para outras réplicas e para o Worker.</li>
+</ul>
+
+<h2>5. Quando rever</h2>
+<p>Se a plataforma crescer, o schema <code>arrecadacao</code> pode ir para um banco próprio do Worker. O contrato entre os dois
+serviços já é o evento no RabbitMQ, mas o painel, que hoje lê o total direto do schema, precisaria de outra forma de recebê-lo. Antes disso, o primeiro
+passo é dar a cada serviço um usuário de banco com permissão só no que usa.</p>
+</body>
+</html>

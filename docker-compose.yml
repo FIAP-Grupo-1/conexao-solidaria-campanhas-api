@@ -41,7 +41,7 @@ services:
       context: .
       dockerfile: src/ConexaoSolidaria.API/Dockerfile
     environment:
-      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=conexao_solidaria;Username=conexao_solidaria;Password=${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=conexao_solidaria;Username=conexao_solidaria;Password=${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env};Maximum Pool Size=30
       RabbitMq__Host: rabbitmq
       RabbitMq__Username: conexao_solidaria
       RabbitMq__Password: ${RABBITMQ_PASSWORD:?defina RABBITMQ_PASSWORD no .env}

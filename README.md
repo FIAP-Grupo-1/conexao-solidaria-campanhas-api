@@ -2,6 +2,10 @@
 
 API do Hackathon FIAP (Fase 5) para campanhas de arrecadação e doações. .NET 10, PostgreSQL 17 e RabbitMQ 4.3.
 
+[![Diagrama da arquitetura: API de Campanhas, PostgreSQL, RabbitMQ, Worker de Doações e observabilidade](docs/arquitetura.png)](docs/arquitetura.png)
+
+O que está tracejado ainda está em desenvolvimento pelo grupo.
+
 ## Subir com Docker
 
 ```bash
@@ -31,6 +35,20 @@ Se `/health/ready` for consultado enquanto a API ainda se prepara, o log traz `E
 requisição respondida com 503. É esperado se depois o `ready` responder 200.
 
 Para parar: `docker compose down`. Os dados ficam nos volumes.
+
+### Se o RabbitMQ não subir
+
+```bash
+docker compose ps -a               # mostra o estado de cada serviço
+docker compose logs rabbitmq       # mostra o motivo
+docker compose up -d               # liga de novo o que parou
+```
+
+Porta ocupada aparece como erro na saída do próprio `docker compose up`, e `logs rabbitmq` fica vazio: troque `RABBITMQ_PORT`
+ou `RABBITMQ_UI_PORT` no `.env` e rode `docker compose up -d`. Na primeira subida, a API nem chega a iniciar.
+
+Se a API já estava no ar, ela continua aceitando doações. As que foram feitas nesse meio-tempo saem sozinhas, em até 90 s depois que o RabbitMQ voltar.
+Não use `docker compose down -v` para tentar resolver: ele apaga os volumes, com todas as contas, campanhas e doações.
 
 ## Entrar como gestor pelo Swagger
 
@@ -176,6 +194,33 @@ dotnet test tests/ConexaoSolidaria.UnitTests -p:CollectCoverage=true   # falha a
 
 Sem uma variável obrigatória, ou com um valor inválido, a API não sobe e o log diz qual corrigir.
 
+## Conexões com o PostgreSQL
+
+O PostgreSQL aceita 100 conexões e reserva 3 para administração. Sem limite, uma única API sob carga ocupa todas. Por isso a
+connection string do `docker-compose.yml` traz `Maximum Pool Size=30`.
+
+A API não tem limite próprio: em outro ambiente, ponha o mesmo trecho em `ConnectionStrings__DefaultConnection`. A conta é
+réplicas da API × 30, mais o limite do Worker, abaixo de 97. Conte também a réplica extra que sobe durante uma atualização.
+
+Quando as 30 estão ocupadas, a requisição espera por uma livre. Se a espera passar de 15 s, a resposta é 500.
+
 ## Contrato com o Worker
 
 Mensagem, filas, tabelas e SQL de gravação: [docs/contrato-doacao-recebida.md](docs/contrato-doacao-recebida.md).
+
+## Documentos
+
+| Documento | Para ler | Fonte para editar |
+|---|---|---|
+| Diagrama da arquitetura | [docs/arquitetura.png](docs/arquitetura.png) | [docs/arquitetura.svg](docs/arquitetura.svg) |
+| Escolha do banco de dados | [docs/escolha-do-banco.pdf](docs/escolha-do-banco.pdf) | [docs/escolha-do-banco.html](docs/escolha-do-banco.html) |
+| Modelo do relatório de entrega | [docs/relatorio-de-entrega-modelo.txt](docs/relatorio-de-entrega-modelo.txt) | o mesmo arquivo |
+
+Depois de editar uma fonte, gere a imagem e o PDF de novo, no Windows, com o Microsoft Edge instalado:
+
+```bash
+powershell -NoProfile -ExecutionPolicy Bypass -File docs/gerar-documentos.ps1
+```
+
+O relatório preenchido tem dados pessoais e não entra no repositório: copie o modelo para `docs/relatorio-de-entrega.txt`, que o
+Git ignora, e preencha a cópia.
