@@ -44,7 +44,10 @@ docker compose logs rabbitmq       # mostra o motivo
 docker compose up -d               # liga de novo o que parou
 ```
 
-A API continua aceitando doações. As que foram feitas nesse meio-tempo saem sozinhas, em até 90 s depois que o RabbitMQ voltar.
+Porta ocupada aparece como erro na saída do próprio `docker compose up`, e `logs rabbitmq` fica vazio: troque `RABBITMQ_PORT`
+ou `RABBITMQ_UI_PORT` no `.env` e rode `docker compose up -d`. Na primeira subida, a API nem chega a iniciar.
+
+Se a API já estava no ar, ela continua aceitando doações. As que foram feitas nesse meio-tempo saem sozinhas, em até 90 s depois que o RabbitMQ voltar.
 Não use `docker compose down -v` para tentar resolver: ele apaga os volumes, com todas as contas, campanhas e doações.
 
 ## Entrar como gestor pelo Swagger
