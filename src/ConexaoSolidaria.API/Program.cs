@@ -21,6 +21,7 @@ builder.Services.AddLimiteDeRequisicoes(builder.Configuration);
 builder.Services.AddErros();
 builder.Services.AddSwaggerConfig();
 builder.Services.AddHealthChecksConfig();
+builder.Services.AddMetricasConfig();
 
 var app = builder.Build();
 
@@ -36,6 +37,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseCharsetConhecido();
 app.MapHealthChecksConfig();
+app.MapMetricasConfig();
 app.MapAuthEndpoints();
 app.MapDoadoresEndpoints();
 app.MapCampanhasEndpoints();

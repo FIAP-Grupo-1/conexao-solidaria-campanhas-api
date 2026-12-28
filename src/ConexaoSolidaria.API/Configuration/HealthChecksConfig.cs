@@ -24,19 +24,20 @@ public static class HealthChecksConfig
 
     public static WebApplication MapHealthChecksConfig(this WebApplication app)
     {
+        // Fora das métricas: as sondas chamam a cada poucos segundos e esconderiam o tráfego real.
         app.MapHealthChecks("/health/live", new HealthCheckOptions
         {
             Predicate = _ => false,
             ResponseWriter = EscreverAsync,
-        });
+        }).DisableHttpMetrics();
         var prontidao = new HealthCheckOptions
         {
             Predicate = verificacao => verificacao.Tags.Contains(TagReady),
             ResponseWriter = EscreverAsync,
         };
-        app.MapHealthChecks("/health/ready", prontidao);
+        app.MapHealthChecks("/health/ready", prontidao).DisableHttpMetrics();
         // O endereço citado no enunciado, com o resultado do ready. Para liveness, use /health/live.
-        app.MapHealthChecks("/health", prontidao);
+        app.MapHealthChecks("/health", prontidao).DisableHttpMetrics();
 
         return app;
     }
