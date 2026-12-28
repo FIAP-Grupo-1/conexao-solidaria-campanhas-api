@@ -254,6 +254,9 @@ dotnet test tests/ConexaoSolidaria.IntegrationTests   # exige Docker
 dotnet test tests/ConexaoSolidaria.UnitTests -p:CollectCoverage=true   # falha abaixo de 80% em Domain ou Application
 ```
 
+A cada push na `main` e em cada pull request, o [CI](.github/workflows/ci.yml) compila a solução, roda os testes de unidade e
+gera a imagem Docker. Os testes de integração ficam para a execução local.
+
 ## Variáveis de ambiente da API
 
 | Variável | Obrigatória | Padrão |
