@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="1090" viewBox="0 0 1680 1090" role="img" aria-labelledby="titulo descricao">
+  <title id="titulo">Arquitetura da Conexão Solidária</title>
+  <desc id="descricao">A API de Campanhas grava a doação e o evento no PostgreSQL e publica o evento no RabbitMQ. O Worker de Doações consome a fila e é o único que grava o total arrecadado, que o painel da API só lê.</desc>
+  <!-- Depois de editar, gere o PNG de novo: docs/gerar-documentos.ps1 (comando no README). -->
+  <!-- Quando um colega entregar a parte dele, troque a classe "futuro" por "pronto" na caixa e atualize a legenda. -->
+  <style>
+    text { font-family: "Segoe UI", Arial, sans-serif; font-size: 15px; fill: #1f2937; }
+    .h1 { font-size: 28px; font-weight: 700; }
+    .h2 { font-size: 19px; font-weight: 700; }
+    .h3 { font-size: 16px; font-weight: 700; }
+    .meio { text-anchor: middle; }
+    .nota { font-size: 14px; fill: #4b5563; }
+    .codigo { font-family: Consolas, "Courier New", monospace; font-size: 14px; }
+    .total { fill: #b91c1c; font-weight: 700; }
+    .numero { font-size: 14px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .pronto { stroke: #334155; stroke-width: 2; }
+    .futuro { stroke: #92400e; stroke-width: 2; stroke-dasharray: 9 6; }
+    .seta { fill: none; stroke: #334155; stroke-width: 2; marker-end: url(#ponta); }
+    .seta-futura { fill: none; stroke: #92400e; stroke-width: 2; stroke-dasharray: 9 6; marker-end: url(#ponta-futura); }
+    .seta-total { fill: none; stroke: #b91c1c; stroke-width: 4; stroke-dasharray: 12 6; marker-end: url(#ponta-total); }
+    .bola { fill: #1d4ed8; }
+  </style>
+  <defs>
+    <marker id="ponta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#334155"/></marker>
+    <marker id="ponta-futura" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#92400e"/></marker>
+    <marker id="ponta-total" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="18" markerHeight="18" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b91c1c"/></marker>
+  </defs>
+
+  <rect width="1680" height="1090" fill="#ffffff"/>
+  <text class="h1" x="30" y="48">Conexão Solidária: arquitetura</text>
+
+  <!-- Kubernetes -->
+  <rect class="futuro" x="420" y="75" width="1230" height="830" rx="14" fill="#fafafa"/>
+  <text x="440" y="104"><tspan class="h3">Kubernetes local</tspan><tspan class="nota" dx="8">em desenvolvimento pelo grupo. Hoje, a API, o PostgreSQL e o RabbitMQ sobem com Docker Compose.</tspan></text>
+
+  <!-- Pessoas -->
+  <rect class="pronto" x="30" y="135" width="190" height="80" rx="40" fill="#e0f2fe"/>
+  <text class="h3 meio" x="125" y="170">Gestor da ONG</text>
+  <text class="nota meio" x="125" y="192">papel GestorONG</text>
+  <rect class="pronto" x="30" y="275" width="190" height="80" rx="40" fill="#e0f2fe"/>
+  <text class="h3 meio" x="125" y="310">Doador</text>
+  <text class="nota meio" x="125" y="332">papel Doador</text>
+  <rect class="pronto" x="30" y="405" width="190" height="80" rx="40" fill="#e0f2fe"/>
+  <text class="h3 meio" x="125" y="440">Público</text>
+  <text class="nota meio" x="125" y="462">sem login</text>
+
+  <!-- API -->
+  <rect class="pronto" x="450" y="130" width="420" height="350" rx="10" fill="#eff6ff"/>
+  <text class="h2" x="470" y="162">API de Campanhas</text>
+  <text class="nota" x="470" y="184">.NET 10, JWT, logs em JSON, /health/live e /health/ready</text>
+  <rect class="pronto" x="470" y="205" width="180" height="125" rx="8" fill="#ffffff"/>
+  <text class="h3" x="484" y="232">Módulo Identidade</text>
+  <text class="nota" x="484" y="258">cadastro de doador</text>
+  <text class="nota" x="484" y="280">login e papéis</text>
+  <rect class="pronto" x="670" y="205" width="180" height="125" rx="8" fill="#ffffff"/>
+  <text class="h3" x="684" y="232">Módulo Campanhas</text>
+  <text class="nota" x="684" y="258">campanhas</text>
+  <text class="nota" x="684" y="280">doações</text>
+  <text class="nota" x="684" y="302">painel público</text>
+  <rect class="pronto" x="470" y="350" width="380" height="105" rx="8" fill="#ffffff"/>
+  <text class="h3" x="484" y="378">Publicador do outbox</text>
+  <text class="nota" x="484" y="403">em segundo plano, dentro da própria API</text>
+  <text class="nota" x="484" y="425">com o broker parado, o evento espera no banco</text>
+
+  <!-- RabbitMQ -->
+  <rect class="pronto" x="1110" y="130" width="510" height="350" rx="10" fill="#fff7ed"/>
+  <text class="h2" x="1130" y="162">RabbitMQ</text>
+  <rect class="pronto" x="1130" y="190" width="470" height="62" rx="8" fill="#ffffff"/>
+  <text class="h3" x="1144" y="215">Exchange (topic)</text>
+  <text class="codigo" x="1144" y="238">conexao-solidaria.doacoes</text>
+  <rect class="pronto" x="1130" y="300" width="470" height="62" rx="8" fill="#ffffff"/>
+  <text class="h3" x="1144" y="325">Fila</text>
+  <text class="codigo" x="1144" y="348">arrecadacao.doacao-recebida</text>
+  <rect class="pronto" x="1130" y="402" width="300" height="62" rx="8" fill="#ffffff"/>
+  <text class="h3" x="1144" y="427">DLQ</text>
+  <text class="codigo" x="1144" y="450">arrecadacao.doacao-recebida.dlq</text>
+
+  <!-- PostgreSQL -->
+  <rect class="pronto" x="450" y="575" width="670" height="215" rx="10" fill="#f0fdf4"/>
+  <text class="h2" x="470" y="771">PostgreSQL 17</text>
+  <text class="nota" x="610" y="771">um banco, três schemas</text>
+  <rect class="pronto" x="470" y="595" width="170" height="135" rx="8" fill="#ffffff"/>
+  <text class="h3" x="484" y="622">identidade</text>
+  <text class="codigo" x="484" y="649">usuarios</text>
+  <rect class="pronto" x="660" y="595" width="180" height="135" rx="8" fill="#ffffff"/>
+  <text class="h3" x="674" y="622">campanhas</text>
+  <text class="codigo" x="674" y="649">campanhas</text>
+  <text class="codigo" x="674" y="671">doacoes</text>
+  <text class="codigo" x="674" y="693">outbox</text>
+  <rect x="860" y="595" width="240" height="135" rx="8" fill="#ffffff" stroke="#b91c1c" stroke-width="3"/>
+  <text class="h3" x="874" y="622">arrecadacao</text>
+  <text class="codigo" x="874" y="649">totais_campanha</text>
+  <text class="codigo" x="874" y="671">doacoes_processadas</text>
+  <text class="total" x="874" y="709">só o Worker grava aqui</text>
+
+  <!-- Worker -->
+  <rect class="futuro" x="1320" y="600" width="300" height="165" rx="10" fill="#fffbeb"/>
+  <text class="h2" x="1340" y="634">Worker de Doações</text>
+  <text class="nota" x="1340" y="660">em desenvolvimento pelo grupo</text>
+  <text x="1340" y="696">consome a fila e soma o total,</text>
+  <text x="1340" y="718">sem contar duas vezes a mesma</text>
+  <text x="1340" y="740">doação</text>
+
+  <!-- Observabilidade -->
+  <rect class="futuro" x="450" y="815" width="1170" height="70" rx="10" fill="#fffbeb"/>
+  <text class="h2" x="470" y="845">Observabilidade: Grafana e Zabbix</text>
+  <text class="nota" x="470" y="869">em desenvolvimento pelo grupo</text>
+  <path class="seta-futura" d="M450 850H435V440H450"/>
+
+  <!-- Pessoas e API -->
+  <path class="seta" d="M220 175H450"/>
+  <text class="nota" x="232" y="165">login e campanhas</text>
+  <path class="seta" d="M220 300H450"/>
+  <circle class="bola" cx="244" cy="300" r="13"/><text class="numero" x="244" y="305">1</text>
+  <text class="nota" x="264" y="290">doa, com token</text>
+  <path class="seta" d="M450 335H220"/>
+  <circle class="bola" cx="390" cy="335" r="13"/><text class="numero" x="390" y="340">3</text>
+  <text class="nota" x="264" y="356">202 Accepted</text>
+  <path class="seta" d="M220 460H450"/>
+  <text class="nota" x="232" y="450">consulta o painel</text>
+
+  <!-- API e banco -->
+  <path class="seta" d="M530 480V595"/>
+  <text class="nota" x="540" y="520">contas</text>
+  <path class="seta" d="M750 480V595"/>
+  <circle class="bola" cx="750" cy="516" r="13"/><text class="numero" x="750" y="521">2</text>
+  <text class="nota" x="612" y="506">grava a doação</text>
+  <text class="nota" x="612" y="525">e o evento na</text>
+  <text class="nota" x="612" y="544">mesma transação</text>
+  <path class="seta" d="M835 480V545H980V595"/>
+  <circle class="bola" cx="880" cy="545" r="13"/><text class="numero" x="880" y="550">8</text>
+  <text class="nota" x="850" y="520">o painel só lê o total</text>
+
+  <!-- API, broker, Worker e total -->
+  <path class="seta" d="M850 402H1090V221H1130"/>
+  <circle class="bola" cx="900" cy="402" r="13"/><text class="numero" x="900" y="407">4</text>
+  <text class="nota" x="922" y="391">publica o evento e</text>
+  <text class="nota" x="922" y="423">espera a confirmação</text>
+  <path class="seta" d="M1200 252V300"/>
+  <circle class="bola" cx="1200" cy="274" r="13"/><text class="numero" x="1200" y="279">5</text>
+  <text x="1224" y="281" class="nota">routing key <tspan class="codigo">doacao.recebida</tspan></text>
+  <path class="seta" d="M1200 362V402"/>
+  <text class="nota" x="1212" y="387">mensagem recusada</text>
+  <path class="seta-futura" d="M1530 362V600"/>
+  <circle class="bola" cx="1530" cy="535" r="13"/><text class="numero" x="1530" y="540">6</text>
+  <text class="nota" x="1550" y="540">consome</text>
+  <path class="seta-total" d="M1320 680H1100"/>
+  <circle class="bola" cx="1220" cy="680" r="13"/><text class="numero" x="1220" y="685">7</text>
+  <text class="total" x="1140" y="656">soma o total</text>
+
+  <!-- Fluxo e legenda -->
+  <text class="h3" x="30" y="942">Fluxo da doação</text>
+  <text x="30" y="970">1. O doador envia a doação com o token.</text>
+  <text x="30" y="996">2. A API grava a doação e o evento na mesma transação.</text>
+  <text x="30" y="1022">3. A API responde 202: a doação foi aceita, o total muda depois.</text>
+  <text x="30" y="1048">4. O publicador envia o evento e só o marca depois da confirmação.</text>
+  <text x="590" y="970">5. A exchange entrega o evento à fila.</text>
+  <text x="590" y="996">6. O Worker consome a mensagem.</text>
+  <text x="590" y="1022">7. Só o Worker grava o total arrecadado.</text>
+  <text x="590" y="1048">8. O painel público lê o total. A API nunca o altera.</text>
+  <text class="h3" x="1130" y="942">Legenda</text>
+  <path d="M1130 965H1190" class="pronto"/>
+  <text x="1204" y="970">pronto neste repositório</text>
+  <path d="M1130 991H1190" class="futuro"/>
+  <text x="1204" y="996">em desenvolvimento pelo grupo</text>
+  <path d="M1130 1017H1190" stroke="#b91c1c" stroke-width="4" stroke-dasharray="12 6"/>
+  <text x="1204" y="1022">gravação do total (só o Worker, em desenvolvimento)</text>
+</svg>
