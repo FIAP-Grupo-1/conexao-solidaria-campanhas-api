@@ -268,7 +268,7 @@ Consultas para o Grafana:
 | Gráfico | Consulta |
 |---|---|
 | Requisições por segundo, por rota | `sum by (http_route) (rate(http_server_request_duration_seconds_count[1m]))` |
-| Erros por segundo, por rota e status | `sum by (http_route, http_response_status_code) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"4..\|5.."}[1m]))` |
+| Erros por segundo, por rota e status | `sum by (http_route, http_response_status_code) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"[45].."}[1m]))` |
 | Tempo de resposta (95% das requisições) | `histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket[5m])))` |
 | Memória do processo | `dotnet_process_memory_working_set_bytes` |
 | CPU do processo, em núcleos | `sum by (instance) (rate(dotnet_process_cpu_time_seconds_total[1m]))` |
