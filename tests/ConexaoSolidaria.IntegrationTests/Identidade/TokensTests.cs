@@ -45,7 +45,8 @@ public sealed class TokensTests(ApiSemDependencias api) : IClassFixture<ApiSemDe
         using var resposta = await ChamarAsync(token);
 
         resposta.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        resposta.Headers.WwwAuthenticate.Single().Scheme.ShouldBe("Bearer");
+        // Inteiro: o motivo da recusa não aparece.
+        resposta.Headers.WwwAuthenticate.ToString().ShouldBe("Bearer");
     }
 
     private static SecurityTokenDescriptor MontarValido() => new()

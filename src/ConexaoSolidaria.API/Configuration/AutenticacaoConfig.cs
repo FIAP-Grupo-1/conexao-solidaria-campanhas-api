@@ -23,6 +23,8 @@ public static class AutenticacaoConfig
             .Configure<IOptions<JwtOptions>>((bearer, jwt) =>
             {
                 bearer.MapInboundClaims = false;
+                // O motivo da recusa no WWW-Authenticate ajudaria só quem testa tokens forjados.
+                bearer.IncludeErrorDetails = false;
                 bearer.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidIssuer = jwt.Value.Issuer,
