@@ -6,6 +6,56 @@ API do Hackathon FIAP (Fase 5) para campanhas de arrecadação e doações. .NET
 
 O que está tracejado ainda está em desenvolvimento pelo grupo.
 
+## Stack
+
+- .NET 10, com Minimal APIs
+- PostgreSQL 17 com Entity Framework Core (Npgsql)
+- RabbitMQ 4.3, com `RabbitMQ.Client` e outbox
+- JWT com os papéis `GestorONG` e `Doador`, e senha com BCrypt
+- Serilog em JSON, Swagger e health checks
+- xUnit, Shouldly, NSubstitute e Testcontainers nos testes
+
+## Estrutura de pastas
+
+```text
+src/
+├── ConexaoSolidaria.API/              # rotas, autenticação, erros, Swagger e health
+│   ├── Campanhas/                     # campanhas, painel e doações
+│   ├── Identidade/                    # login e cadastro de doador
+│   └── Configuration/
+├── ConexaoSolidaria.Application/      # casos de uso, um por pasta
+│   ├── Campanhas/
+│   ├── Identidade/
+│   └── Compartilhado/
+├── ConexaoSolidaria.Domain/           # entidades, regras e exceções
+│   ├── Campanhas/
+│   ├── Identidade/
+│   └── Compartilhado/
+└── ConexaoSolidaria.Infrastructure/   # banco, broker e segurança
+    ├── Campanhas/                     # persistência, outbox e mensageria
+    ├── Identidade/                    # persistência, JWT, BCrypt e gestor inicial
+    ├── Compartilhado/                 # DbContext, migrations, conexão com o broker e saúde
+    └── DependencyInjection/
+tests/
+├── ConexaoSolidaria.UnitTests/
+└── ConexaoSolidaria.IntegrationTests/
+```
+
+## Rotas
+
+| Método | Rota | Acesso |
+|---|---|---|
+| POST | `/api/v1/auth/login` | público, com limite de chamadas |
+| POST | `/api/v1/doadores` | público, com limite de chamadas |
+| POST | `/api/v1/campanhas` | `GestorONG` |
+| PUT | `/api/v1/campanhas/{id}` | `GestorONG` |
+| GET | `/api/v1/campanhas` | `GestorONG` |
+| GET | `/api/v1/campanhas/{id}` | `GestorONG` |
+| GET | `/api/v1/painel/campanhas` | público |
+| POST | `/api/v1/doacoes` | `Doador` |
+
+Além delas, há `/health`, `/health/live` e `/health/ready`, sem autenticação.
+
 ## Subir com Docker
 
 ```bash
