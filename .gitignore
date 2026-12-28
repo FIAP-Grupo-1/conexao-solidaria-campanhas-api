@@ -22,7 +22,7 @@ secrets.json
 *.key
 
 ## Relatório preenchido: tem nomes e Discord do grupo
-relatorio-de-entrega.txt
+relatorio-de-entrega.*
 
 ## Infra
 .terraform/
