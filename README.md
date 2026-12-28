@@ -17,6 +17,7 @@ docker compose up -d --build
 |---|---|
 | API: processo no ar | <http://localhost:8080/health/live> |
 | API: pronta para receber tráfego | <http://localhost:8080/health/ready> |
+| API: mesma resposta do `ready` | <http://localhost:8080/health> |
 | Swagger | <http://localhost:8080/swagger> |
 | UI do RabbitMQ (usuário `conexao_solidaria`) | <http://localhost:15672> |
 | PostgreSQL (banco e usuário `conexao_solidaria`) | `localhost:5433` |

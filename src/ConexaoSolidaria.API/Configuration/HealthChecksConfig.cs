@@ -29,11 +29,14 @@ public static class HealthChecksConfig
             Predicate = _ => false,
             ResponseWriter = EscreverAsync,
         });
-        app.MapHealthChecks("/health/ready", new HealthCheckOptions
+        var prontidao = new HealthCheckOptions
         {
             Predicate = verificacao => verificacao.Tags.Contains(TagReady),
             ResponseWriter = EscreverAsync,
-        });
+        };
+        app.MapHealthChecks("/health/ready", prontidao);
+        // O endereço citado no enunciado, com o resultado do ready. Para liveness, use /health/live.
+        app.MapHealthChecks("/health", prontidao);
 
         return app;
     }

@@ -34,7 +34,7 @@ public sealed class RotasTests(ApiSemDependencias api) : IClassFixture<ApiSemDep
 
     // Lista fechada do que fica fora da varredura. Toda outra rota é conferida, com ou sem o prefixo /api.
     private static readonly string[] ForaDaVarredura =
-        ["/health/live", "/health/ready", RotasProtegidas.Gestor];
+        ["/health", "/health/live", "/health/ready", RotasProtegidas.Gestor];
 
     /// <summary>Corpo e regras de cada campo. O status aponta para o schema com os três valores.</summary>
     public static TheoryData<string, string> RegrasDoCorpo => new()
