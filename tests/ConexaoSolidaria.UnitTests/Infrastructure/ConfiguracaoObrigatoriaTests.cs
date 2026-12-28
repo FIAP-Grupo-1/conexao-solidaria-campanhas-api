@@ -67,7 +67,7 @@ public sealed class ConfiguracaoObrigatoriaTests
 
         services.Where(servico => servico.ServiceType == typeof(IHostedService))
             .Select(servico => servico.ImplementationType)
-            .ShouldBe([typeof(MigracoesHostedService), typeof(TopologiaHostedService)]);
+            .ShouldBe([typeof(MigracoesHostedService), typeof(MensageriaHostedService)]);
     }
 
     [Theory]

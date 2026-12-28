@@ -40,6 +40,7 @@ app.MapAuthEndpoints();
 app.MapDoadoresEndpoints();
 app.MapCampanhasEndpoints();
 app.MapPainelEndpoints();
+app.MapDoacoesEndpoints();
 
 app.Run();
 

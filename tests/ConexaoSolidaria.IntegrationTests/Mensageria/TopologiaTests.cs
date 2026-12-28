@@ -1,9 +1,13 @@
 using System.Collections.Concurrent;
 using System.Text;
 using ConexaoSolidaria.Infrastructure.Campanhas.Mensageria;
+using ConexaoSolidaria.Infrastructure.Campanhas.Outbox;
 using ConexaoSolidaria.Infrastructure.Compartilhado.Mensageria;
+using ConexaoSolidaria.Infrastructure.Compartilhado.Persistencia;
 using ConexaoSolidaria.IntegrationTests.Infra;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Exceptions;
@@ -145,6 +149,7 @@ public sealed class TopologiaTestsReconexao : IAsyncLifetime
     private const int BrokerIndisponivel = 2001;
     private const int ConexaoEncerrada = 2002;
     private const int TopologiaDivergente = 2003;
+    private const int OutboxIndisponivel = 2005;
     private const string Usuario = "teste";
 
     private static readonly TimeSpan Limite = TimeSpan.FromSeconds(30);
@@ -211,9 +216,12 @@ public sealed class TopologiaTestsReconexao : IAsyncLifetime
             Limite);
         await servico.StopAsync(CancellationToken.None);
         _eventos.Contar(BrokerIndisponivel).ShouldBe(0);
+        // As migrations não foram marcadas como concluídas: consultar o outbox já seria erro.
+        _eventos.Contar(OutboxIndisponivel).ShouldBe(0);
     }
 
-    private TopologiaHostedService CriarServico() =>
+    // Sem marcar as migrations como concluídas, o serviço só cuida da topologia e nunca chega ao banco.
+    private MensageriaHostedService CriarServico() =>
         new(
             Options.Create(new RabbitMqOptions
             {
@@ -222,6 +230,11 @@ public sealed class TopologiaTestsReconexao : IAsyncLifetime
                 Username = Usuario,
                 Password = _senha,
             }),
+            new EstadoMigracoes(),
+            new PublicadorDoOutbox(
+                new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
+                TimeProvider.System,
+                NullLogger<PublicadorDoOutbox>.Instance),
             TimeProvider.System,
             _eventos);
 
@@ -232,7 +245,7 @@ public sealed class TopologiaTestsReconexao : IAsyncLifetime
         Esperar.AteAsync(() => Task.FromResult(_eventos.Contar(evento) >= vezes), Limite);
 
     /// <summary>Logger em memória: guarda só o id de cada evento do serviço.</summary>
-    private sealed class EventosDoServico : ILogger<TopologiaHostedService>
+    private sealed class EventosDoServico : ILogger<MensageriaHostedService>
     {
         private readonly ConcurrentQueue<int> _ids = new();
 

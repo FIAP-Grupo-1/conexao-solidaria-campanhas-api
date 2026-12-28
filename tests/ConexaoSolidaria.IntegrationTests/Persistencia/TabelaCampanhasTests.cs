@@ -46,7 +46,7 @@ public sealed class TabelaCampanhasTests(ApiFixture api) : IAsyncLifetime
                     "c ck_campanhas_status",
                 ],
                 ignoreOrder: true);
-        (await ListarAsync("SELECT indexdef FROM pg_indexes WHERE schemaname = 'campanhas'"))
+        (await ListarAsync("SELECT indexdef FROM pg_indexes WHERE schemaname = 'campanhas' AND tablename = 'campanhas'"))
             .ShouldBe(["CREATE UNIQUE INDEX pk_campanhas ON campanhas.campanhas USING btree (id)"]);
     }
 

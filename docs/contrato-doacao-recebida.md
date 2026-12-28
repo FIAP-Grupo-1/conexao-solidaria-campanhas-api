@@ -10,8 +10,6 @@
 | Garantia de entrega | pelo menos uma vez: a mesma doação pode chegar repetida |
 | Chave para descartar repetição | `doacaoId` |
 
-> **Aviso:** a publicação real chega na Fase 4 da API. Até lá, publique mensagens manuais (seção 8).
-
 ## 2. Topologia
 
 A API declara tudo ao subir. Todos os objetos são duráveis, com `autoDelete=false`; as filas têm `exclusive=false`.
@@ -83,6 +81,8 @@ Exemplo com dados fictícios, idêntico a [`exemplos/doacao-recebida.json`](exem
 - **`reject` devolve na hora.** Sem espera, as 6 entregas acabam em instantes e uma queda curta do banco manda doação boa
   para a DLQ. Espere antes do `reject`, conforme o header `x-delivery-count` (ausente = 0): 1, 2, 4, 8 e 16 s. Com o valor 5
   (última entrega), rejeite sem esperar.
+- **Some mesmo se a campanha já tiver sido cancelada ou concluída.** A API só publica doação aceita, e doação aceita é definitiva. A
+  ordem de chegada não é garantida.
 
 ## 5. Banco
 

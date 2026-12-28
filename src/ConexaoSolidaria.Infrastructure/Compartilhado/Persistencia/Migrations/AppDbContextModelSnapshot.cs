@@ -76,6 +76,41 @@ namespace ConexaoSolidaria.Infrastructure.Compartilhado.Persistencia.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ConexaoSolidaria.Domain.Campanhas.Doacao", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CampanhaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("campanha_id");
+
+                    b.Property<Guid>("DoadorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("doador_id");
+
+                    b.Property<DateTimeOffset>("RecebidaEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recebida_em");
+
+                    b.Property<decimal>("Valor")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("valor");
+
+                    b.HasKey("Id")
+                        .HasName("pk_doacoes");
+
+                    b.HasIndex("CampanhaId")
+                        .HasDatabaseName("ix_doacoes_campanha_id");
+
+                    b.ToTable("doacoes", "campanhas", t =>
+                        {
+                            t.HasCheckConstraint("ck_doacoes_valor", "valor > 0");
+                        });
+                });
+
             modelBuilder.Entity("ConexaoSolidaria.Domain.Identidade.Usuario", b =>
                 {
                     b.Property<Guid>("Id")
@@ -186,6 +221,51 @@ namespace ConexaoSolidaria.Infrastructure.Compartilhado.Persistencia.Migrations
                         {
                             t.HasCheckConstraint("ck_totais_campanha_valor_total", "valor_total >= 0");
                         });
+                });
+
+            modelBuilder.Entity("ConexaoSolidaria.Infrastructure.Campanhas.Outbox.OutboxRegistro", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Conteudo")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("conteudo");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("correlation_id");
+
+                    b.Property<DateTimeOffset>("CriadoEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("criado_em");
+
+                    b.Property<DateTimeOffset?>("PublicadoEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("publicado_em");
+
+                    b.HasKey("Id")
+                        .HasName("pk_outbox");
+
+                    b.HasIndex("CriadoEm")
+                        .HasDatabaseName("ix_outbox_pendentes")
+                        .HasFilter("publicado_em IS NULL");
+
+                    b.ToTable("outbox", "campanhas");
+                });
+
+            modelBuilder.Entity("ConexaoSolidaria.Domain.Campanhas.Doacao", b =>
+                {
+                    b.HasOne("ConexaoSolidaria.Domain.Campanhas.Campanha", null)
+                        .WithMany()
+                        .HasForeignKey("CampanhaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_doacoes_campanhas");
                 });
 #pragma warning restore 612, 618
         }

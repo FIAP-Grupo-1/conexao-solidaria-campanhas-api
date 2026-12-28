@@ -1,11 +1,13 @@
 using System.Globalization;
 using System.Text;
 using ConexaoSolidaria.Application.Campanhas;
+using ConexaoSolidaria.Application.Campanhas.RegistrarDoacao;
 using ConexaoSolidaria.Application.Identidade.Abstracoes;
 using ConexaoSolidaria.Domain.Campanhas;
 using ConexaoSolidaria.Domain.Identidade;
 using ConexaoSolidaria.Domain.Identidade.Excecoes;
 using ConexaoSolidaria.Infrastructure.Campanhas.Mensageria;
+using ConexaoSolidaria.Infrastructure.Campanhas.Outbox;
 using ConexaoSolidaria.Infrastructure.Campanhas.Persistencia;
 using ConexaoSolidaria.Infrastructure.Compartilhado.Mensageria;
 using ConexaoSolidaria.Infrastructure.Compartilhado.Persistencia;
@@ -51,7 +53,8 @@ public static class InfrastructureServiceExtensions
     private static void AdicionarMensageria(IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<RabbitMqOptions>(configuration.GetSection(RabbitMqOptions.SectionName));
-        services.AddHostedService<TopologiaHostedService>();
+        services.AddSingleton<PublicadorDoOutbox>();
+        services.AddHostedService<MensageriaHostedService>();
     }
 
     private static void AdicionarIdentidade(
@@ -70,6 +73,7 @@ public static class InfrastructureServiceExtensions
     {
         services.AddScoped<ICampanhaRepository, CampanhaRepository>();
         services.AddScoped<IConsultaDeCampanhas, ConsultaDeCampanhas>();
+        services.AddScoped<IGravadorDeDoacoes, GravadorDeDoacoes>();
     }
 
     private static JwtOptions LerJwt(IConfiguration configuration)

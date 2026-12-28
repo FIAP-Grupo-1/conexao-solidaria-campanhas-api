@@ -56,6 +56,23 @@ public sealed class Campanha
         DateTimeOffset agora) =>
         Preencher(titulo, descricao, dataInicio, dataFim, metaFinanceira, status, agora, dataFimAtual: DataFim);
 
+    /// <summary>
+    /// Recebe só se estiver ativa e dentro do prazo. A campanha precisa ter sido lida com bloqueio, e a hora, depois dela.
+    /// </summary>
+    public Doacao ReceberDoacao(Guid doadorId, ValorDaDoacao valor, DateTimeOffset agora)
+    {
+        if (Status != StatusCampanha.Ativa)
+            throw new CampanhaNaoAtivaException();
+
+        var momento = CortarFracao(agora);
+        if (momento < CortarFracao(DataInicio))
+            throw new CampanhaNaoIniciadaException();
+        if (momento > CortarFracao(DataFim))
+            throw new CampanhaTerminadaException();
+
+        return new Doacao(Guid.CreateVersion7(agora), Id, doadorId, valor.Valor, CortarEm(agora, TimeSpan.TicksPerMillisecond));
+    }
+
     // Valida tudo antes de atribuir: se lançar, a campanha fica como estava.
     private void Preencher(
         string? titulo,
@@ -91,7 +108,7 @@ public sealed class Campanha
 
     private static string ValidarTitulo(string? valor)
     {
-        var titulo = valor?.Trim() ?? "";
+        var titulo = (valor ?? throw new CampoObrigatorioException("titulo")).Trim();
         return titulo.Length is < TituloMinimo or > TituloMaximo || titulo.Any(NaoCabeNoTitulo)
             ? throw new TituloInvalidoException()
             : titulo;
@@ -105,7 +122,7 @@ public sealed class Campanha
 
     private static string ValidarDescricao(string? valor)
     {
-        var descricao = valor?.Trim() ?? "";
+        var descricao = (valor ?? throw new CampoObrigatorioException("descricao")).Trim();
         return descricao.Length is < DescricaoMinima or > DescricaoMaxima
             || descricao.Any(caractere => char.IsControl(caractere) && caractere is not ('\r' or '\n' or '\t'))
             ? throw new DescricaoInvalidaException()
@@ -122,6 +139,8 @@ public sealed class Campanha
         Enum.IsDefined(valor) ? valor : throw new StatusInvalidoException();
 
     // Em UTC e sem fração de segundo: a data devolvida pela consulta volta igual na edição.
-    private static DateTimeOffset CortarFracao(DateTimeOffset valor) =>
-        new(valor.UtcTicks - (valor.UtcTicks % TimeSpan.TicksPerSecond), TimeSpan.Zero);
+    private static DateTimeOffset CortarFracao(DateTimeOffset valor) => CortarEm(valor, TimeSpan.TicksPerSecond);
+
+    private static DateTimeOffset CortarEm(DateTimeOffset valor, long unidade) =>
+        new(valor.UtcTicks - (valor.UtcTicks % unidade), TimeSpan.Zero);
 }

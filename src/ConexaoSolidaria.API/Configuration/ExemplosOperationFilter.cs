@@ -41,6 +41,11 @@ internal sealed class ExemplosOperationFilter : IOperationFilter
             ["metaFinanceira"] = 15000.00m,
             ["status"] = "Ativa",
         },
+        "RegistrarDoacao" => new JsonObject
+        {
+            ["idCampanha"] = "c2a7f6de-91b4-4a3b-bb1e-1d2f3a4b5c33",
+            ["valorDoacao"] = 150.00m,
+        },
         _ => null,
     };
 }

@@ -4,6 +4,7 @@ using ConexaoSolidaria.Application.Campanhas.EditarCampanha;
 using ConexaoSolidaria.Application.Campanhas.ListarCampanhas;
 using ConexaoSolidaria.Application.Campanhas.ListarPainel;
 using ConexaoSolidaria.Application.Campanhas.ObterCampanha;
+using ConexaoSolidaria.Application.Campanhas.RegistrarDoacao;
 
 namespace ConexaoSolidaria.API.Configuration;
 
@@ -17,5 +18,7 @@ public static class CampanhasConfig
             .AddScoped<ObterCampanhaUseCase>()
             .AddScoped<ListarCampanhasUseCase>()
             .AddScoped<ListarPainelUseCase>()
-            .AddSingleton<RegistroDeCampanhas>();
+            .AddScoped<RegistrarDoacaoUseCase>()
+            .AddSingleton<RegistroDeCampanhas>()
+            .AddSingleton<RegistroDeDoacoes>();
 }

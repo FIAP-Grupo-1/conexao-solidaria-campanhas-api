@@ -78,8 +78,8 @@ public sealed class EntradaInvalidaDeCampanhasTests(ApiSemDependencias api) : IC
     }
 
     [Theory]
-    [InlineData("titulo", Titulo)]
-    [InlineData("descricao", Descricao)]
+    [InlineData("titulo", "O campo titulo é obrigatório.")]
+    [InlineData("descricao", "O campo descricao é obrigatório.")]
     [InlineData("dataInicio", "O campo dataInicio é obrigatório.")]
     [InlineData("dataFim", "O campo dataFim é obrigatório.")]
     [InlineData("metaFinanceira", "O campo metaFinanceira é obrigatório.")]
