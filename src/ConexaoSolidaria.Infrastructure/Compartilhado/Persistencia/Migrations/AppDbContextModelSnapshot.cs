@@ -22,6 +22,60 @@ namespace ConexaoSolidaria.Infrastructure.Compartilhado.Persistencia.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("ConexaoSolidaria.Domain.Campanhas.Campanha", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CriadoEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("criado_em");
+
+                    b.Property<DateTimeOffset>("DataFim")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("data_fim");
+
+                    b.Property<DateTimeOffset>("DataInicio")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("data_inicio");
+
+                    b.Property<string>("Descricao")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("descricao");
+
+                    b.Property<decimal>("MetaFinanceira")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("meta_financeira");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Titulo")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("titulo");
+
+                    b.HasKey("Id")
+                        .HasName("pk_campanhas");
+
+                    b.ToTable("campanhas", "campanhas", t =>
+                        {
+                            t.HasCheckConstraint("ck_campanhas_meta_financeira", "meta_financeira > 0");
+
+                            t.HasCheckConstraint("ck_campanhas_periodo", "data_fim >= data_inicio");
+
+                            t.HasCheckConstraint("ck_campanhas_status", "status IN ('Ativa', 'Concluida', 'Cancelada')");
+                        });
+                });
+
             modelBuilder.Entity("ConexaoSolidaria.Domain.Identidade.Usuario", b =>
                 {
                     b.Property<Guid>("Id")

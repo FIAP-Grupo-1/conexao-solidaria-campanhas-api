@@ -4,8 +4,8 @@ namespace ConexaoSolidaria.Domain.Identidade;
 
 public sealed record NomeCompleto
 {
-    private const int TamanhoMinimo = 3;
-    private const int TamanhoMaximo = 150;
+    public const int TamanhoMinimo = 3;
+    public const int TamanhoMaximo = 150;
 
     private NomeCompleto(string valor) => Valor = valor;
 

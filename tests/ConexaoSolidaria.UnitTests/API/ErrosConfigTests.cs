@@ -38,10 +38,14 @@ public sealed class ErrosConfigTests
     }
 
     [Theory]
-    [InlineData(StatusCodes.Status401Unauthorized, "Não autenticado")]
-    [InlineData(StatusCodes.Status403Forbidden, "Acesso negado")]
-    [InlineData(StatusCodes.Status429TooManyRequests, "Muitas requisições")]
-    public async Task TryWriteAsync_QuandoStatusDeAcesso_DeveUsarOTituloDoCatalogo(int status, string titulo)
+    [InlineData(StatusCodes.Status401Unauthorized, "Não autenticado", null)]
+    [InlineData(StatusCodes.Status403Forbidden, "Acesso negado", null)]
+    [InlineData(
+        StatusCodes.Status429TooManyRequests,
+        "Muitas requisições",
+        "Muitas requisições em pouco tempo. Aguarde os segundos indicados no cabeçalho Retry-After e tente de novo.")]
+    public async Task TryWriteAsync_QuandoStatusDeAcesso_DeveUsarOTituloEODetalheDoCatalogo(
+        int status, string titulo, string? detalhe)
     {
         await using var provedor = MontarProvedor();
         var contexto = MontarContexto(provedor, accept: null);
@@ -52,6 +56,7 @@ public sealed class ErrosConfigTests
 
         using var corpo = LerCorpo(contexto);
         corpo.RootElement.GetProperty("title").GetString().ShouldBe(titulo);
+        (corpo.RootElement.TryGetProperty("detail", out var valor) ? valor.GetString() : null).ShouldBe(detalhe);
     }
 
     private static ServiceProvider MontarProvedor()

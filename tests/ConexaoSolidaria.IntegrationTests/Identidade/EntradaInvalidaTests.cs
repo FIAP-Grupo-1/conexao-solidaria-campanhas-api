@@ -70,13 +70,18 @@ public sealed class EntradaInvalidaTests(ApiSemDependencias api) : IClassFixture
         resposta.Content.Headers.ContentType!.MediaType.ShouldBe("application/problem+json");
     }
 
-    // utf-7 é reconhecido pelo nome, mas o .NET se recusa a usá-lo; entre aspas o ASP.NET não reconhece o nome.
+    // utf-7 é reconhecido pelo nome, mas o .NET se recusa a usá-lo.
     [Theory]
     [InlineData(RotaDoCadastro, "utf8")]
     [InlineData(RotaDoLogin, "utf8")]
     [InlineData(RotaDoCadastro, "foo")]
     [InlineData(RotaDoLogin, "utf-7")]
-    [InlineData(RotaDoLogin, "\"utf-8\"")]
+    [InlineData(RotaDoLogin, "\"utf8\"")]
+    // Entre aspas, com texto que não serve de nome sem elas.
+    [InlineData(RotaDoLogin, "\"a b\"")]
+    [InlineData(RotaDoCadastro, "\"utf-8;x\"")]
+    [InlineData(RotaDoLogin, "\"utf\\-8\"")]
+    [InlineData(RotaDoCadastro, "\"<x>\"")]
     public async Task Post_QuandoCharsetNaoEReconhecido_DeveResponder415(string rota, string charset)
     {
         using var conteudo = new ByteArrayContent("{}"u8.ToArray());
@@ -92,6 +97,20 @@ public sealed class EntradaInvalidaTests(ApiSemDependencias api) : IClassFixture
         var eventos = api.Logs.DaRequisicao(correlationId);
         eventos.ShouldNotBeEmpty();
         eventos.ShouldAllBe(evento => evento.Level < LogEventLevel.Error);
+    }
+
+    // A mensagem do campo prova que o corpo foi lido.
+    [Theory]
+    [InlineData("utf-8")]
+    [InlineData("\"utf-8\"")]
+    [InlineData("\"UTF-8\"")]
+    [InlineData("\"\"")]
+    public async Task Post_QuandoCharsetConhecido_DeveLerOCorpoComOuSemAspas(string charset)
+    {
+        using var conteudo = new ByteArrayContent("{}"u8.ToArray());
+        conteudo.Headers.TryAddWithoutValidation("Content-Type", $"application/json; charset={charset}");
+
+        await DeveResponder400Async(RotaDoLogin, conteudo, EmailObrigatorio);
     }
 
     [Theory]

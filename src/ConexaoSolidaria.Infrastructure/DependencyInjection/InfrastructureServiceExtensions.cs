@@ -1,9 +1,12 @@
 using System.Globalization;
 using System.Text;
+using ConexaoSolidaria.Application.Campanhas;
 using ConexaoSolidaria.Application.Identidade.Abstracoes;
+using ConexaoSolidaria.Domain.Campanhas;
 using ConexaoSolidaria.Domain.Identidade;
 using ConexaoSolidaria.Domain.Identidade.Excecoes;
 using ConexaoSolidaria.Infrastructure.Campanhas.Mensageria;
+using ConexaoSolidaria.Infrastructure.Campanhas.Persistencia;
 using ConexaoSolidaria.Infrastructure.Compartilhado.Mensageria;
 using ConexaoSolidaria.Infrastructure.Compartilhado.Persistencia;
 using ConexaoSolidaria.Infrastructure.Identidade.GestorInicial;
@@ -34,6 +37,7 @@ public static class InfrastructureServiceExtensions
         AdicionarPersistencia(services, connectionString);
         AdicionarMensageria(services, configuration);
         AdicionarIdentidade(services, jwt, gestorInicial);
+        AdicionarCampanhas(services);
         return services;
     }
 
@@ -60,6 +64,12 @@ public static class InfrastructureServiceExtensions
         services.AddSingleton<IEmissorDeToken, JwtEmissorDeToken>();
         services.AddScoped<IUsuarioRepository, UsuarioRepository>();
         services.AddScoped<IInicializadorDeDados, GestorInicialInicializador>();
+    }
+
+    private static void AdicionarCampanhas(IServiceCollection services)
+    {
+        services.AddScoped<ICampanhaRepository, CampanhaRepository>();
+        services.AddScoped<IConsultaDeCampanhas, ConsultaDeCampanhas>();
     }
 
     private static JwtOptions LerJwt(IConfiguration configuration)

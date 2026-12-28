@@ -2,6 +2,9 @@ namespace ConexaoSolidaria.API.Configuration;
 
 public static class ErrosConfig
 {
+    private const string DetalheMuitasRequisicoes =
+        "Muitas requisições em pouco tempo. Aguarde os segundos indicados no cabeçalho Retry-After e tente de novo.";
+
     public static IServiceCollection AddErros(this IServiceCollection services)
     {
         // Corpo malformado segue o mesmo caminho das demais falhas em todos os ambientes.
@@ -16,6 +19,9 @@ public static class ErrosConfig
     {
         var problema = context.ProblemDetails;
         problema.Title = ObterTitulo(problema.Status) ?? problema.Title;
+        if (problema.Status == StatusCodes.Status429TooManyRequests)
+            problema.Detail ??= DetalheMuitasRequisicoes;
+
         problema.Extensions["correlationId"] = context.HttpContext.Items[CorrelationIdMiddleware.ItemKey];
     }
 

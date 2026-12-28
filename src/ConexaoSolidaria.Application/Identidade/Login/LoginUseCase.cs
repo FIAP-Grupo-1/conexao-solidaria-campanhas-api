@@ -1,4 +1,5 @@
 using ConexaoSolidaria.Application.Identidade.Abstracoes;
+using ConexaoSolidaria.Domain.Compartilhado.Excecoes;
 using ConexaoSolidaria.Domain.Identidade;
 using ConexaoSolidaria.Domain.Identidade.Excecoes;
 

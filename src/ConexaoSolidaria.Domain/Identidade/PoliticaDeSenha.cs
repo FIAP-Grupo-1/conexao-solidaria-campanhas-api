@@ -5,8 +5,8 @@ namespace ConexaoSolidaria.Domain.Identidade;
 
 public static class PoliticaDeSenha
 {
-    private const int MinimoDeCaracteres = 8;
-    private const int MaximoDeBytes = 72;
+    public const int MinimoDeCaracteres = 8;
+    public const int MaximoDeBytes = 72;
 
     public static void Validar(string? senha)
     {

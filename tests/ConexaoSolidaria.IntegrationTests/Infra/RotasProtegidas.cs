@@ -5,7 +5,10 @@ using Microsoft.AspNetCore.Http;
 
 namespace ConexaoSolidaria.IntegrationTests.Infra;
 
-/// <summary>Acrescenta, só nos testes, uma rota para cada política real, até existirem rotas de gestor e de doador.</summary>
+/// <summary>
+/// Acrescenta, só nos testes, uma rota para cada política real. A de gestor serve aos testes sem banco; a de doador vale até
+/// existir uma rota real de doador.
+/// </summary>
 public sealed class RotasProtegidas : IStartupFilter
 {
     public const string Gestor = "/teste/gestor";

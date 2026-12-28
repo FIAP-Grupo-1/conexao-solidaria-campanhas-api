@@ -32,6 +32,15 @@ internal sealed class ExemplosOperationFilter : IOperationFilter
             ["senha"] = Senha,
         },
         "Login" => new JsonObject { ["email"] = Email, ["senha"] = Senha },
+        "CriarCampanha" or "EditarCampanha" => new JsonObject
+        {
+            ["titulo"] = "Campanha do Agasalho",
+            ["descricao"] = "Arrecadação para a compra de cobertores e roupas de frio.",
+            ["dataInicio"] = "2027-01-10T08:00:00-03:00",
+            ["dataFim"] = "2030-12-31T23:59:59-03:00",
+            ["metaFinanceira"] = 15000.00m,
+            ["status"] = "Ativa",
+        },
         _ => null,
     };
 }

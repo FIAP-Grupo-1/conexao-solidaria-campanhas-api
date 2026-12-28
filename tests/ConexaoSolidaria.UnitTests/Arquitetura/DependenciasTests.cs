@@ -48,7 +48,9 @@ public sealed class DependenciasTests
     /// <summary>Exige tipos na combinação: sem eles, a regra passaria sem verificar nada.</summary>
     [Theory]
     [InlineData("Domain", "Identidade", "Campanhas")]
+    [InlineData("Domain", "Campanhas", "Identidade")]
     [InlineData("Domain", "Compartilhado", "Identidade", "Campanhas")]
+    [InlineData("Application", "Compartilhado", "Identidade", "Campanhas")]
     [InlineData("Application", "Identidade", "Campanhas")]
     [InlineData("Application", "Campanhas", "Identidade")]
     [InlineData("Infrastructure", "Identidade", "Campanhas")]

@@ -64,8 +64,8 @@ public sealed class ArrecadacaoTests(ApiFixture api) : IAsyncLifetime
     {
         var (doacao, campanha) = (Guid.NewGuid(), Guid.NewGuid());
 
-        (await RegistrarAsync(doacao, campanha, 10.50m)).ShouldBe(1);
-        (await RegistrarAsync(doacao, campanha, 10.50m)).ShouldBe(0);
+        (await _banco.RegistrarDoacaoAsync(doacao, campanha, 10.50m)).ShouldBe(1);
+        (await _banco.RegistrarDoacaoAsync(doacao, campanha, 10.50m)).ShouldBe(0);
 
         (await ObterTotalAsync(campanha)).ShouldBe(10.50m);
     }
@@ -76,7 +76,7 @@ public sealed class ArrecadacaoTests(ApiFixture api) : IAsyncLifetime
         var campanha = Guid.NewGuid();
 
         var linhas = await Task.WhenAll(
-            Enumerable.Range(0, 20).Select(_ => RegistrarAsync(Guid.NewGuid(), campanha, 10.50m)));
+            Enumerable.Range(0, 20).Select(_ => _banco.RegistrarDoacaoAsync(Guid.NewGuid(), campanha, 10.50m)));
 
         linhas.ShouldAllBe(quantidade => quantidade == 1);
         (await ObterTotalAsync(campanha)).ShouldBe(210.00m);
@@ -95,33 +95,11 @@ public sealed class ArrecadacaoTests(ApiFixture api) : IAsyncLifetime
         return linhas;
     }
 
-    private async Task<int> RegistrarAsync(Guid doacao, Guid campanha, decimal valor)
-    {
-        await using var comando = _banco.CreateCommand(LerSqlDoContrato());
-        comando.Parameters.AddWithValue("doacao_id", doacao);
-        comando.Parameters.AddWithValue("campanha_id", campanha);
-        comando.Parameters.AddWithValue("valor", valor);
-        return await comando.ExecuteNonQueryAsync();
-    }
-
     private async Task<decimal> ObterTotalAsync(Guid campanha)
     {
         await using var comando = _banco.CreateCommand(
             "SELECT valor_total FROM arrecadacao.totais_campanha WHERE campanha_id = @campanha_id");
         comando.Parameters.AddWithValue("campanha_id", campanha);
         return (decimal)(await comando.ExecuteScalarAsync())!;
-    }
-
-    private static string LerSqlDoContrato()
-    {
-        var contrato = File
-            .ReadAllText(Path.Combine(AppContext.BaseDirectory, "docs", "contrato-doacao-recebida.md"))
-            .ReplaceLineEndings("\n");
-        const string inicio = "<!-- sql:registrar-doacao -->\n```sql\n";
-        var posicao = contrato.IndexOf(inicio, StringComparison.Ordinal);
-        posicao.ShouldBeGreaterThan(-1);
-
-        var sql = contrato[(posicao + inicio.Length)..];
-        return sql[..sql.IndexOf("\n```", StringComparison.Ordinal)];
     }
 }
