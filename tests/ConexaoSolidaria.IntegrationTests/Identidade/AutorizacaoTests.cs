@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using ConexaoSolidaria.IntegrationTests.Infra;
 
 namespace ConexaoSolidaria.IntegrationTests.Identidade;
@@ -8,40 +7,37 @@ namespace ConexaoSolidaria.IntegrationTests.Identidade;
 [Collection(ApiCollection.Nome)]
 public sealed class AutorizacaoTests(ApiFixture api)
 {
-    [Theory]
-    [InlineData(RotasProtegidas.Gestor)]
-    [InlineData(RotasProtegidas.Doador)]
-    public async Task Get_QuandoSemToken_DeveResponder401(string rota)
+    [Fact]
+    public async Task Rotas_QuandoSemToken_DevemResponder401()
     {
-        using var resposta = await ChamarAsync(rota, token: null);
+        using var deGestor = await ChamarRotaDeGestorAsync(token: null);
+        using var deDoador = await ChamarRotaDeDoadorAsync(token: null);
 
-        await DeveSerProblemaAsync(resposta, HttpStatusCode.Unauthorized, "Não autenticado");
-        resposta.Headers.WwwAuthenticate.Single().Scheme.ShouldBe("Bearer");
+        await DeveSerProblemaAsync(deGestor, HttpStatusCode.Unauthorized, "Não autenticado");
+        await DeveSerProblemaAsync(deDoador, HttpStatusCode.Unauthorized, "Não autenticado");
+        deDoador.Headers.WwwAuthenticate.ToString().ShouldBe("Bearer");
     }
 
     [Fact]
-    public async Task Get_QuandoTokenDeDoador_DeveAcessarSoARotaDeDoador()
+    public async Task Rotas_QuandoTokenDeDoador_DevemAceitarSoNaDeDoador()
     {
-        var email = ClienteDeIdentidade.NovoEmail();
-        using var cadastro = await api.Cliente.CadastrarAsync(email);
-        var token = await api.Cliente.ObterTokenAsync(email, ClienteDeIdentidade.Senha);
+        var token = await api.Cliente.ObterTokenDeDoadorAsync();
 
-        await DeveAcessarSoAsync(token, permitida: RotasProtegidas.Doador, negada: RotasProtegidas.Gestor);
+        using var aceita = await ChamarRotaDeDoadorAsync(token);
+        using var recusada = await ChamarRotaDeGestorAsync(token);
+
+        // 400 pelo corpo vazio: a autorização, que vem antes, deixou passar.
+        aceita.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        await DeveSerProblemaAsync(recusada, HttpStatusCode.Forbidden, "Acesso negado");
     }
 
     [Fact]
-    public async Task Get_QuandoTokenDoGestorInicial_DeveAcessarSoARotaDeGestor()
+    public async Task Rotas_QuandoTokenDoGestorInicial_DevemAceitarSoNaDeGestor()
     {
-        var token = await api.Cliente.ObterTokenAsync(
-            ConfiguracaoDeTeste.GestorEmail, ConfiguracaoDeTeste.GestorPassword);
+        var token = await api.Cliente.ObterTokenDeGestorAsync();
 
-        await DeveAcessarSoAsync(token, permitida: RotasProtegidas.Gestor, negada: RotasProtegidas.Doador);
-    }
-
-    private async Task DeveAcessarSoAsync(string token, string permitida, string negada)
-    {
-        using var aceita = await ChamarAsync(permitida, token);
-        using var recusada = await ChamarAsync(negada, token);
+        using var aceita = await ChamarRotaDeGestorAsync(token);
+        using var recusada = await ChamarRotaDeDoadorAsync(token);
 
         aceita.StatusCode.ShouldBe(HttpStatusCode.OK);
         await DeveSerProblemaAsync(recusada, HttpStatusCode.Forbidden, "Acesso negado");
@@ -56,12 +52,9 @@ public sealed class AutorizacaoTests(ApiFixture api)
         problema.RootElement.GetProperty("correlationId").GetString().ShouldNotBeNullOrEmpty();
     }
 
-    private async Task<HttpResponseMessage> ChamarAsync(string rota, string? token)
-    {
-        using var requisicao = new HttpRequestMessage(HttpMethod.Get, rota);
-        if (token is not null)
-            requisicao.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+    private Task<HttpResponseMessage> ChamarRotaDeGestorAsync(string? token) =>
+        api.Cliente.ChamarAsync(HttpMethod.Get, RotasProtegidas.Gestor, token);
 
-        return await api.Cliente.SendAsync(requisicao);
-    }
+    private Task<HttpResponseMessage> ChamarRotaDeDoadorAsync(string? token) =>
+        api.Cliente.ChamarAsync(HttpMethod.Post, ClienteDeDoacoes.Rota, token, "{}");
 }
