@@ -170,6 +170,55 @@ public sealed class DoacoesTests(ApiFixture api) : IAsyncLifetime
         (await LerTotalDoPainelAsync()).ShouldBe(300m);
     }
 
+    // Edição primeiro: a doação espera e enxerga o cancelamento.
+    [Fact]
+    public async Task Post_QuandoCampanhaEstaSendoCancelada_DeveEsperarEResponder422()
+    {
+        var campanha = await api.Cliente.CriarCampanhaAsync(_gestor);
+        await using var conexao = await _banco.OpenConnectionAsync();
+        await using var edicao = await conexao.BeginTransactionAsync();
+        await using var cancelar = new NpgsqlCommand(
+            $"UPDATE campanhas.campanhas SET status = 'Cancelada' WHERE id = '{campanha}'", conexao, edicao);
+        await cancelar.ExecuteNonQueryAsync();
+
+        var doacao = api.Cliente.DoarAsync(_doador, campanha);
+        (await _banco.FicouPresaAsync(doacao)).ShouldBeTrue();
+        await edicao.CommitAsync();
+
+        using var resposta = await doacao;
+        resposta.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        await NadaDeveTerSidoGravadoAsync();
+    }
+
+    // Doação primeiro: outra doação passa, o cancelamento espera, e as duas doações valem.
+    [Fact]
+    public async Task GravarAsync_QuandoHaDoacaoEmAndamento_DeveSegurarSoAEdicao()
+    {
+        var campanha = await api.Cliente.CriarCampanhaAsync(_gestor);
+        Task<HttpResponseMessage>? cancelamento = null;
+        var ficouPresa = false;
+        await using var contexto = CriarContexto(new AntesDeGravar(async () =>
+        {
+            await api.Cliente.DoarComSucessoAsync(_doador, campanha).WaitAsync(Limite);
+            cancelamento = api.Cliente.ChamarAsync(
+                HttpMethod.Put,
+                $"{ClienteDeCampanhas.Rota}/{campanha}",
+                _gestor,
+                ClienteDeCampanhas.CorpoValido(status: "Cancelada").ToJsonString());
+            ficouPresa = await _banco.FicouPresaAsync(cancelamento);
+        }));
+
+        await GravarAsync(contexto, campanha, "corrida");
+
+        using var resposta = await cancelamento!;
+        ficouPresa.ShouldBeTrue();
+        resposta.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await _banco.ContarAsync(BancoDeDoacoes.ContarDoacoes)).ShouldBe(2);
+        // Cancelada depois de aceitar: os dois eventos saem assim mesmo.
+        await ReceberAsync();
+        await ReceberAsync();
+    }
+
     [Fact]
     public async Task GravarAsync_QuandoOOutboxFalha_NaoDeveGravarADoacao()
     {
@@ -260,4 +309,15 @@ public sealed class DoacoesTests(ApiFixture api) : IAsyncLifetime
             lida => lida!.ReceberDoacao(Guid.NewGuid(), ValorDaDoacao.Criar(10m), TimeProvider.System.GetUtcNow()),
             correlationId,
             CancellationToken.None);
+
+    /// <summary>Executa a ação com a campanha já bloqueada e a doação ainda não gravada.</summary>
+    private sealed class AntesDeGravar(Func<Task> acao) : SaveChangesInterceptor
+    {
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            await acao();
+            return result;
+        }
+    }
 }
