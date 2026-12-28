@@ -26,6 +26,7 @@ public sealed class RotasTests(ApiSemDependencias api) : IClassFixture<ApiSemDep
         "GET /api/v1/campanhas GestorOng",
         "PUT /api/v1/campanhas/{id:guid} GestorOng",
         "GET /api/v1/campanhas/{id:guid} GestorOng",
+        "POST /api/v1/doacoes Doador",
     ];
 
     // As que custam um BCrypt por chamada.
@@ -102,6 +103,7 @@ public sealed class RotasTests(ApiSemDependencias api) : IClassFixture<ApiSemDep
         TemCadeado(documento, "/api/v1/campanhas", "get").ShouldBeTrue();
         TemCadeado(documento, "/api/v1/campanhas/{id}", "put").ShouldBeTrue();
         TemCadeado(documento, "/api/v1/campanhas/{id}", "get").ShouldBeTrue();
+        TemCadeado(documento, "/api/v1/doacoes", "post").ShouldBeTrue();
         TemCadeado(documento, "/api/v1/painel/campanhas", "get").ShouldBeFalse();
         TemCadeado(documento, "/api/v1/auth/login", "post").ShouldBeFalse();
         TemCadeado(documento, "/api/v1/doadores", "post").ShouldBeFalse();
