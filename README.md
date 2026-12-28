@@ -81,9 +81,43 @@ Todos os campos são obrigatórios:
 
 A campanha não se encerra sozinha: vencida, ela continua `Ativa` e no painel até o gestor mudar o status.
 
+## Doar pelo Swagger
+
+1. Cadastre um doador em `POST /api/v1/doadores` e entre com ele em `POST /api/v1/auth/login`.
+2. Em **Authorize**, clique em **Logout** para tirar o token do gestor e cole o do doador. O gestor não doa: a resposta é 403.
+3. Em `POST /api/v1/doacoes`, troque o `idCampanha` do exemplo pelo `id` de uma campanha e envie. A resposta é 202.
+   Antes da `dataInicio` da campanha, é 422, e a campanha do exemplo começa em 10/01/2027: para doar antes desse dia, crie uma
+   com `dataInicio` no passado.
+
+Os dois campos são obrigatórios:
+
+- `idCampanha`: a campanha precisa estar `Ativa` e entre `dataInicio` e `dataFim`; senão, a resposta é 422. Se não existir, 404;
+- `valorDoacao`: maior que zero, com até 2 casas decimais, e no máximo 999999999.99.
+
+O doador é o dono do token: um `doadorId` no corpo é ignorado. A doação aceita é definitiva: vale mesmo se a campanha for
+cancelada em seguida, e passar da meta não impede novas doações. Enviar duas vezes registra duas doações.
+
+## Ver a mensagem no RabbitMQ
+
+A API grava a doação e o evento na mesma transação e publica o evento em segundos. Na UI do RabbitMQ (usuário
+`conexao_solidaria`, senha `RABBITMQ_PASSWORD` do `.env`), abra **Queues and Streams** → `arrecadacao.doacao-recebida` →
+**Get messages**. Com o Worker ligado, a mensagem sai da fila em instantes: pare-o antes, para vê-la.
+
+Para testar com o broker parado:
+
+```bash
+docker compose stop rabbitmq     # a doação continua respondendo 202
+docker compose start rabbitmq    # em até 90 s, as mensagens chegam à fila sozinhas
+```
+
+Enquanto o broker está fora, os eventos esperam na tabela `campanhas.outbox`, com `publicado_em` nulo, e o log traz avisos
+(`Warning`) dos eventos 2001, 2002 ou 2004. Nenhum evento é descartado, mas uma mensagem pode chegar repetida, com o mesmo
+`doacaoId`.
+
 ## Ver o total arrecadado mudar
 
-Só o Worker grava o total. Enquanto ele não existe, simule uma doação de R$ 150,00 com o SQL do contrato, trocando o id.
+Só o Worker grava o total: doar não muda o painel. Enquanto o Worker não existe, simule o processamento de uma doação de
+R$ 150,00 com o SQL do contrato, trocando o id.
 No Windows, rode o bloco no Git Bash: o PowerShell não aceita o `<<`.
 
 ```bash
