@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-e-testes:
+    name: Build e testes de unidade
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+
+      - name: Restaurar
+        run: dotnet restore ConexaoSolidaria.slnx
+
+      - name: Compilar
+        run: dotnet build ConexaoSolidaria.slnx -c Release --no-restore -warnaserror
+
+      - name: Testes de unidade
+        run: dotnet test tests/ConexaoSolidaria.UnitTests -c Release --no-build
+
+  imagem:
+    name: Imagem Docker
+    needs: build-e-testes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Só gera a imagem: a publicação em um registro depende da definição do deploy.
+      - name: Gerar a imagem
+        run: docker build -f src/ConexaoSolidaria.API/Dockerfile -t conexao-solidaria-campanhas-api:${{ github.sha }} .
