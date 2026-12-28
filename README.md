@@ -6,6 +6,56 @@ API do Hackathon FIAP (Fase 5) para campanhas de arrecadação e doações. .NET
 
 O que está tracejado ainda está em desenvolvimento pelo grupo.
 
+## Stack
+
+- .NET 10, com Minimal APIs
+- PostgreSQL 17 com Entity Framework Core (Npgsql)
+- RabbitMQ 4.3, com `RabbitMQ.Client` e outbox
+- JWT com os papéis `GestorONG` e `Doador`, e senha com BCrypt
+- Serilog em JSON, Swagger e health checks
+- xUnit, Shouldly, NSubstitute e Testcontainers nos testes
+
+## Estrutura de pastas
+
+```text
+src/
+├── ConexaoSolidaria.API/              # rotas, autenticação, erros, Swagger e health
+│   ├── Campanhas/                     # campanhas, painel e doações
+│   ├── Identidade/                    # login e cadastro de doador
+│   └── Configuration/
+├── ConexaoSolidaria.Application/      # casos de uso, um por pasta
+│   ├── Campanhas/
+│   ├── Identidade/
+│   └── Compartilhado/
+├── ConexaoSolidaria.Domain/           # entidades, regras e exceções
+│   ├── Campanhas/
+│   ├── Identidade/
+│   └── Compartilhado/
+└── ConexaoSolidaria.Infrastructure/   # banco, broker e segurança
+    ├── Campanhas/                     # persistência, outbox e mensageria
+    ├── Identidade/                    # persistência, JWT, BCrypt e gestor inicial
+    ├── Compartilhado/                 # DbContext, migrations, conexão com o broker e saúde
+    └── DependencyInjection/
+tests/
+├── ConexaoSolidaria.UnitTests/
+└── ConexaoSolidaria.IntegrationTests/
+```
+
+## Rotas
+
+| Método | Rota | Acesso |
+|---|---|---|
+| POST | `/api/v1/auth/login` | público, com limite de chamadas |
+| POST | `/api/v1/doadores` | público, com limite de chamadas |
+| POST | `/api/v1/campanhas` | `GestorONG` |
+| PUT | `/api/v1/campanhas/{id}` | `GestorONG` |
+| GET | `/api/v1/campanhas` | `GestorONG` |
+| GET | `/api/v1/campanhas/{id}` | `GestorONG` |
+| GET | `/api/v1/painel/campanhas` | público |
+| POST | `/api/v1/doacoes` | `Doador` |
+
+Além delas, há `/health`, `/health/live` e `/health/ready`, sem autenticação.
+
 ## Subir com Docker
 
 ```bash
@@ -17,6 +67,7 @@ docker compose up -d --build
 |---|---|
 | API: processo no ar | <http://localhost:8080/health/live> |
 | API: pronta para receber tráfego | <http://localhost:8080/health/ready> |
+| API: mesma resposta do `ready` | <http://localhost:8080/health> |
 | Swagger | <http://localhost:8080/swagger> |
 | UI do RabbitMQ (usuário `conexao_solidaria`) | <http://localhost:15672> |
 | PostgreSQL (banco e usuário `conexao_solidaria`) | `localhost:5433` |
@@ -49,6 +100,33 @@ ou `RABBITMQ_UI_PORT` no `.env` e rode `docker compose up -d`. Na primeira subid
 
 Se a API já estava no ar, ela continua aceitando doações. As que foram feitas nesse meio-tempo saem sozinhas, em até 90 s depois que o RabbitMQ voltar.
 Não use `docker compose down -v` para tentar resolver: ele apaga os volumes, com todas as contas, campanhas e doações.
+
+## Rodar com `dotnet run`
+
+Para desenvolver, a API roda no computador e só o PostgreSQL e o RabbitMQ ficam no Docker. É preciso o SDK do .NET 10.
+Preencha o `.env` como na seção anterior: o `docker compose` exige todas as variáveis, mesmo para subir só esses dois.
+
+```bash
+docker compose up -d postgres rabbitmq
+```
+
+A API não lê o `.env`. Guarde a configuração nos `user-secrets`, que ficam fora do repositório, trocando os valores entre
+`< >` (entre aspas simples, no Git Bash ou no PowerShell). As senhas do banco e do broker são as do `.env`:
+
+```bash
+dotnet user-secrets set --project src/ConexaoSolidaria.API "ConnectionStrings:DefaultConnection" 'Host=localhost;Port=5433;Database=conexao_solidaria;Username=conexao_solidaria;Password=<POSTGRES_PASSWORD>'
+dotnet user-secrets set --project src/ConexaoSolidaria.API "RabbitMq:Username" 'conexao_solidaria'
+dotnet user-secrets set --project src/ConexaoSolidaria.API "RabbitMq:Password" '<RABBITMQ_PASSWORD>'
+dotnet user-secrets set --project src/ConexaoSolidaria.API "Jwt:Key" '<chave com 32 bytes ou mais>'
+dotnet user-secrets set --project src/ConexaoSolidaria.API "Seed:GestorEmail" 'gestor@example.com'
+dotnet user-secrets set --project src/ConexaoSolidaria.API "Seed:GestorPassword" '<senha de 8 caracteres ou mais>'
+dotnet run --project src/ConexaoSolidaria.API
+```
+
+A API sobe em <http://localhost:5080>, com o Swagger em <http://localhost:5080/swagger>. O
+[`launchSettings.json`](src/ConexaoSolidaria.API/Properties/launchSettings.json) define o ambiente `Development` (sem ele os
+`user-secrets` não são lidos), liga o Swagger e usa a porta 5673 do RabbitMQ. Se você mudou as portas no `.env`, ajuste a
+connection string e, para o RabbitMQ, o `launchSettings.json`.
 
 ## Entrar como gestor pelo Swagger
 
@@ -122,6 +200,10 @@ A API grava a doação e o evento na mesma transação e publica o evento em seg
 **Get messages**. Aumente o campo **Messages** antes de clicar: o padrão mostra só a mensagem mais antiga. Com o Worker
 ligado, a mensagem sai da fila em instantes: pare-o antes, para vê-la.
 
+Em **Ack Mode**, deixe **Nack message requeue true**, que devolve a mensagem à fila sem contar como falha. Não use
+**Reject requeue true**: cada leitura conta no limite de 5 entregas, e, lida várias vezes, a mensagem vai para a DLQ
+(`arrecadacao.doacao-recebida.dlq`).
+
 Para testar com o broker parado:
 
 ```bash
@@ -171,6 +253,9 @@ dotnet test tests/ConexaoSolidaria.UnitTests          # sem Docker
 dotnet test tests/ConexaoSolidaria.IntegrationTests   # exige Docker
 dotnet test tests/ConexaoSolidaria.UnitTests -p:CollectCoverage=true   # falha abaixo de 80% em Domain ou Application
 ```
+
+A cada push na `main` e em cada pull request, o [CI](.github/workflows/ci.yml) compila a solução, roda os testes de unidade e
+gera a imagem Docker. Os testes de integração ficam para a execução local.
 
 ## Variáveis de ambiente da API
 

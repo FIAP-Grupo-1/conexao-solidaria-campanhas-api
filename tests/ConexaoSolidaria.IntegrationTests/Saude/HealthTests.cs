@@ -15,6 +15,9 @@ public sealed class HealthTests(ApiFixture api) : IAsyncLifetime
     [InlineData(
         "/health/ready",
         """{"status":"Healthy","checks":[{"name":"migrations","status":"Healthy"},{"name":"postgresql","status":"Healthy"}]}""")]
+    [InlineData(
+        "/health",
+        """{"status":"Healthy","checks":[{"name":"migrations","status":"Healthy"},{"name":"postgresql","status":"Healthy"}]}""")]
     public async Task Get_QuandoDependenciasNoAr_DeveResponder200ComCorpoExato(string rota, string corpo)
     {
         using var resposta = await api.Cliente.GetAsync(rota);

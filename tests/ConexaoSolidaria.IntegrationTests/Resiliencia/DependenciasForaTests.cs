@@ -27,6 +27,7 @@ public sealed class DependenciasForaTests(ResilienciaFixture ambiente)
         // Sobe sem banco e sem broker.
         (await ObterStatusAsync("/health/live")).ShouldBe(HttpStatusCode.OK);
         (await ObterStatusAsync("/health/ready")).ShouldBe(HttpStatusCode.ServiceUnavailable);
+        (await ObterStatusAsync("/health")).ShouldBe(HttpStatusCode.ServiceUnavailable);
 
         // Banco no ar, broker ainda fora.
         await ambiente.Postgres.StartAsync();
