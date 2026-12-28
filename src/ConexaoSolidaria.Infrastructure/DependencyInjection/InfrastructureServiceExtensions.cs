@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using ConexaoSolidaria.Application.Campanhas;
+using ConexaoSolidaria.Application.Campanhas.RegistrarDoacao;
 using ConexaoSolidaria.Application.Identidade.Abstracoes;
 using ConexaoSolidaria.Domain.Campanhas;
 using ConexaoSolidaria.Domain.Identidade;
@@ -70,6 +71,7 @@ public static class InfrastructureServiceExtensions
     {
         services.AddScoped<ICampanhaRepository, CampanhaRepository>();
         services.AddScoped<IConsultaDeCampanhas, ConsultaDeCampanhas>();
+        services.AddScoped<IGravadorDeDoacoes, GravadorDeDoacoes>();
     }
 
     private static JwtOptions LerJwt(IConfiguration configuration)
