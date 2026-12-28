@@ -54,7 +54,7 @@ public static class InfrastructureServiceExtensions
     {
         services.Configure<RabbitMqOptions>(configuration.GetSection(RabbitMqOptions.SectionName));
         services.AddSingleton<PublicadorDoOutbox>();
-        services.AddHostedService<TopologiaHostedService>();
+        services.AddHostedService<MensageriaHostedService>();
     }
 
     private static void AdicionarIdentidade(
