@@ -65,6 +65,15 @@ public sealed class RotasTests(ApiSemDependencias api) : IClassFixture<ApiSemDep
             }
             """
         },
+        {
+            "RegistrarDoacaoRequest",
+            """
+            {
+              "idCampanha": { "type": "string", "format": "uuid" },
+              "valorDoacao": { "type": "number", "format": "double", "minimum": 0.01, "maximum": 999999999.99 }
+            }
+            """
+        },
     };
 
     [Fact]
@@ -112,6 +121,7 @@ public sealed class RotasTests(ApiSemDependencias api) : IClassFixture<ApiSemDep
     [Theory]
     [InlineData("/api/v1/auth/login", "post", "maria@example.com;exemplo de senha")]
     [InlineData("/api/v1/doadores", "post", "Maria Exemplo;maria@example.com;529.982.247-25;exemplo de senha")]
+    [InlineData("/api/v1/doacoes", "post", "c2a7f6de-91b4-4a3b-bb1e-1d2f3a4b5c33;150.00")]
     [InlineData("/api/v1/campanhas", "post", ExemploDeCampanha)]
     [InlineData("/api/v1/campanhas/{id}", "put", ExemploDeCampanha)]
     public async Task Swagger_QuandoAberto_DeveTrazerExemploFicticio(string rota, string metodo, string valores)

@@ -1,5 +1,6 @@
 using System.Globalization;
 using ConexaoSolidaria.Application.Campanhas;
+using ConexaoSolidaria.Application.Campanhas.RegistrarDoacao;
 using ConexaoSolidaria.Application.Identidade.CadastrarDoador;
 using ConexaoSolidaria.Domain.Campanhas;
 using ConexaoSolidaria.Domain.Identidade;
@@ -33,10 +34,12 @@ internal sealed class RegrasSchemaFilter : ISchemaFilter
             ExigirTodos(objeto, campos);
             Limitar(campos, "titulo", Campanha.TituloMinimo, Campanha.TituloMaximo);
             Limitar(campos, "descricao", Campanha.DescricaoMinima, Campanha.DescricaoMaxima);
-
-            var meta = (OpenApiSchema)campos["metaFinanceira"];
-            meta.Minimum = Campanha.MetaMinima.ToString(CultureInfo.InvariantCulture);
-            meta.Maximum = Campanha.MetaMaxima.ToString(CultureInfo.InvariantCulture);
+            Limitar(campos, "metaFinanceira", Campanha.MetaMinima, Campanha.MetaMaxima);
+        }
+        else if (context.Type == typeof(RegistrarDoacaoRequest))
+        {
+            ExigirTodos(objeto, campos);
+            Limitar(campos, "valorDoacao", ValorDaDoacao.Minimo, ValorDaDoacao.Maximo);
         }
     }
 
@@ -53,5 +56,13 @@ internal sealed class RegrasSchemaFilter : ISchemaFilter
         var campo = (OpenApiSchema)campos[nome];
         campo.MinLength = minimo;
         campo.MaxLength = maximo;
+    }
+
+    private static void Limitar(
+        IDictionary<string, IOpenApiSchema> campos, string nome, decimal minimo, decimal maximo)
+    {
+        var campo = (OpenApiSchema)campos[nome];
+        campo.Minimum = minimo.ToString(CultureInfo.InvariantCulture);
+        campo.Maximum = maximo.ToString(CultureInfo.InvariantCulture);
     }
 }
