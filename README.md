@@ -101,7 +101,8 @@ cancelada em seguida, e passar da meta não impede novas doações. Enviar duas 
 
 A API grava a doação e o evento na mesma transação e publica o evento em segundos. Na UI do RabbitMQ (usuário
 `conexao_solidaria`, senha `RABBITMQ_PASSWORD` do `.env`), abra **Queues and Streams** → `arrecadacao.doacao-recebida` →
-**Get messages**. Com o Worker ligado, a mensagem sai da fila em instantes: pare-o antes, para vê-la.
+**Get messages**. Aumente o campo **Messages** antes de clicar: o padrão mostra só a mensagem mais antiga. Com o Worker
+ligado, a mensagem sai da fila em instantes: pare-o antes, para vê-la.
 
 Para testar com o broker parado:
 
