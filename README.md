@@ -200,6 +200,10 @@ A API grava a doação e o evento na mesma transação e publica o evento em seg
 **Get messages**. Aumente o campo **Messages** antes de clicar: o padrão mostra só a mensagem mais antiga. Com o Worker
 ligado, a mensagem sai da fila em instantes: pare-o antes, para vê-la.
 
+Em **Ack Mode**, deixe **Nack message requeue true**, que devolve a mensagem à fila sem contar como falha. Não use
+**Reject requeue true**: cada leitura conta no limite de 5 entregas, e, lida várias vezes, a mensagem vai para a DLQ
+(`arrecadacao.doacao-recebida.dlq`).
+
 Para testar com o broker parado:
 
 ```bash
