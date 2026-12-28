@@ -12,7 +12,7 @@ O que está tracejado ainda está em desenvolvimento pelo grupo.
 - PostgreSQL 17 com Entity Framework Core (Npgsql)
 - RabbitMQ 4.3, com `RabbitMQ.Client` e outbox
 - JWT com os papéis `GestorONG` e `Doador`, e senha com BCrypt
-- Serilog em JSON, Swagger e health checks
+- Serilog em JSON, OpenTelemetry com métricas para o Prometheus, Swagger e health checks
 - xUnit, Shouldly, NSubstitute e Testcontainers nos testes
 
 ## Estrutura de pastas
@@ -54,7 +54,7 @@ tests/
 | GET | `/api/v1/painel/campanhas` | público |
 | POST | `/api/v1/doacoes` | `Doador` |
 
-Além delas, há `/health`, `/health/live` e `/health/ready`, sem autenticação.
+Além delas, há `/health`, `/health/live`, `/health/ready` e [`/metrics`](#métricas), sem autenticação.
 
 ## Subir com Docker
 
@@ -68,6 +68,7 @@ docker compose up -d --build
 | API: processo no ar | <http://localhost:8080/health/live> |
 | API: pronta para receber tráfego | <http://localhost:8080/health/ready> |
 | API: mesma resposta do `ready` | <http://localhost:8080/health> |
+| Métricas, no formato do Prometheus | <http://localhost:8080/metrics> |
 | Swagger | <http://localhost:8080/swagger> |
 | UI do RabbitMQ (usuário `conexao_solidaria`) | <http://localhost:15672> |
 | PostgreSQL (banco e usuário `conexao_solidaria`) | `localhost:5433` |
@@ -256,6 +257,23 @@ dotnet test tests/ConexaoSolidaria.UnitTests -p:CollectCoverage=true   # falha a
 
 A cada push na `main` e em cada pull request, o [CI](.github/workflows/ci.yml) compila a solução, roda os testes de unidade e
 gera a imagem Docker. Os testes de integração ficam para a execução local.
+
+## Métricas
+
+O Prometheus lê `/metrics` na porta 8080, sem autenticação. A rota é para uso dentro do cluster: não a publique no Ingress.
+As chamadas a `/health*` e ao próprio `/metrics` não são contadas.
+
+Consultas para o Grafana:
+
+| Gráfico | Consulta |
+|---|---|
+| Requisições por segundo, por rota | `sum by (http_route) (rate(http_server_request_duration_seconds_count[1m]))` |
+| Erros por segundo, por rota e status | `sum by (http_route, http_response_status_code) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"[45].."}[1m]))` |
+| Tempo de resposta (95% das requisições) | `histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket[5m])))` |
+| Memória do processo | `dotnet_process_memory_working_set_bytes` |
+| CPU do processo, em núcleos | `sum by (instance) (rate(dotnet_process_cpu_time_seconds_total[1m]))` |
+
+A CPU e a memória dos pods vêm do próprio Kubernetes, não desta rota.
 
 ## Variáveis de ambiente da API
 
