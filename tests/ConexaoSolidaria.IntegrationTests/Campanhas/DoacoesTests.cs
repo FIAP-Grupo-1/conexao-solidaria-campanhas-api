@@ -1,18 +1,25 @@
+using System.Globalization;
 using System.Net;
+using System.Text;
 using System.Text.Json;
+using ConexaoSolidaria.Application.Campanhas.Eventos;
 using ConexaoSolidaria.Domain.Campanhas;
 using ConexaoSolidaria.Infrastructure.Campanhas.Persistencia;
 using ConexaoSolidaria.Infrastructure.Compartilhado.Persistencia;
 using ConexaoSolidaria.IntegrationTests.Infra;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Npgsql;
+using RabbitMQ.Client;
 
 namespace ConexaoSolidaria.IntegrationTests.Campanhas;
 
 [Collection(ApiCollection.Nome)]
 public sealed class DoacoesTests(ApiFixture api) : IAsyncLifetime
 {
+    private static readonly TimeSpan Limite = TimeSpan.FromSeconds(30);
+
     private readonly NpgsqlDataSource _banco = NpgsqlDataSource.Create(api.ConnectionString);
     private string _gestor = "";
     private string _doador = "";
@@ -33,6 +40,56 @@ public sealed class DoacoesTests(ApiFixture api) : IAsyncLifetime
     }
 
     public Task DisposeAsync() => _banco.DisposeAsync().AsTask();
+
+    [Fact]
+    public async Task Post_QuandoValida_DeveResponder202EPublicarAMensagemDoContrato()
+    {
+        var campanha = await api.Cliente.CriarCampanhaAsync(_gestor);
+        var doadorId = new JsonWebToken(_doador).Subject;
+        using var requisicao = new HttpRequestMessage(HttpMethod.Post, ClienteDeDoacoes.Rota);
+        requisicao.Headers.Authorization = new("Bearer", _doador);
+        requisicao.Headers.Add("X-Correlation-Id", "doacao-de-teste");
+        // O doador do corpo não é o do token: tem de ser ignorado.
+        requisicao.Content = new StringContent(
+            $$"""{"idCampanha":"{{campanha}}","valorDoacao":10.5,"doadorId":"{{Guid.NewGuid()}}"}""",
+            Encoding.UTF8,
+            "application/json");
+
+        using var resposta = await api.Cliente.SendAsync(requisicao);
+
+        resposta.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        resposta.Headers.Location.ShouldBeNull();
+        using var corpo = await resposta.LerJsonAsync();
+        corpo.RootElement.EnumerateObject().Select(campo => campo.Name)
+            .ShouldBe(["id", "idCampanha", "valorDoacao", "recebidaEm"]);
+        var id = corpo.RootElement.GetProperty("id").GetGuid();
+        var recebidaEm = corpo.RootElement.GetProperty("recebidaEm").GetDateTimeOffset();
+        corpo.RootElement.GetProperty("idCampanha").GetGuid().ShouldBe(campanha);
+        corpo.RootElement.GetProperty("valorDoacao").GetRawText().ShouldBe("10.50");
+
+        var mensagem = await ReceberAsync();
+        var horario = recebidaEm.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+        var eventId = Guid.Parse(mensagem.BasicProperties.MessageId!);
+        Encoding.UTF8.GetString(mensagem.Body.Span).ShouldBe(
+            $$"""{"eventId":"{{eventId}}","doacaoId":"{{id}}","campanhaId":"{{campanha}}","""
+            + $$""" "doadorId":"{{doadorId}}","valor":10.50,"ocorridoEm":"{{horario}}"}""".TrimStart());
+        mensagem.Exchange.ShouldBe("conexao-solidaria.doacoes");
+        mensagem.RoutingKey.ShouldBe("doacao.recebida");
+        mensagem.BasicProperties.Type.ShouldBe("DoacaoRecebidaEvent");
+        mensagem.BasicProperties.ContentType.ShouldBe("application/json");
+        mensagem.BasicProperties.DeliveryMode.ShouldBe(DeliveryModes.Persistent);
+        mensagem.BasicProperties.CorrelationId.ShouldBe("doacao-de-teste");
+        mensagem.BasicProperties.Headers!["x-schema-version"].ShouldBe(1);
+
+        (await _banco.ContarAsync(
+            $"""
+            SELECT count(*) FROM campanhas.doacoes WHERE id = '{id}' AND campanha_id = '{campanha}'
+                AND doador_id = '{doadorId}' AND valor = 10.50 AND recebida_em = '{recebidaEm:O}'
+            """)).ShouldBe(1);
+        await EsperarOutboxVazioAsync();
+        // Publicada, a linha fica na tabela. A espera acima só conta as pendentes e não veria a falta dela.
+        (await _banco.ContarAsync(BancoDeDoacoes.ContarOutbox)).ShouldBe(1);
+    }
 
     [Fact]
     public async Task Post_QuandoSemTokenOuDeGestor_DeveRecusarSemGravar()
@@ -95,6 +152,25 @@ public sealed class DoacoesTests(ApiFixture api) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Post_QuandoAceita_SoDeveMudarOTotalDepoisDoWorker()
+    {
+        var campanha = await api.Cliente.CriarCampanhaAsync(_gestor);
+        await api.Cliente.DoarComSucessoAsync(_doador, campanha);
+        await api.Cliente.DoarComSucessoAsync(_doador, campanha);
+
+        // Com as duas já na fila, a API não tem mais nada a fazer por elas.
+        var eventos = new[] { await LerEventoAsync(), await LerEventoAsync() };
+        await EsperarOutboxVazioAsync();
+        (await _banco.ContarAsync(BancoDeDoacoes.ContarArrecadacao)).ShouldBe(0);
+        (await LerTotalDoPainelAsync()).ShouldBe(0m);
+
+        foreach (var evento in eventos)
+            await _banco.RegistrarDoacaoAsync(evento.DoacaoId, evento.CampanhaId, evento.Valor);
+
+        (await LerTotalDoPainelAsync()).ShouldBe(300m);
+    }
+
+    [Fact]
     public async Task GravarAsync_QuandoOOutboxFalha_NaoDeveGravarADoacao()
     {
         var campanha = await api.Cliente.CriarCampanhaAsync(_gestor);
@@ -104,6 +180,34 @@ public sealed class DoacoesTests(ApiFixture api) : IAsyncLifetime
         await Should.ThrowAsync<DbUpdateException>(() => GravarAsync(contexto, campanha, new string('x', 65)));
 
         await NadaDeveTerSidoGravadoAsync();
+    }
+
+    [Fact]
+    public async Task Post_QuandoAceita_DeveRegistrarSoOsIds()
+    {
+        const string valor = "87654.32";
+        var campanha = await api.Cliente.CriarCampanhaAsync(_gestor);
+
+        using var resposta = await api.Cliente.DoarAsync(_doador, campanha, valor);
+        using var corpo = await resposta.LerJsonAsync();
+        var id = corpo.RootElement.GetProperty("id").GetGuid();
+        var eventId = (await ReceberAsync()).BasicProperties.MessageId;
+        await EsperarOutboxVazioAsync();
+
+        var correlationId = resposta.Headers.GetValues("X-Correlation-Id").Single();
+        api.Logs.DaRequisicao(correlationId)
+            .Select(evento => $"{evento.Level} {evento.RenderMessage(CultureInfo.InvariantCulture)}")
+            .Where(linha => !linha.Contains("HTTP ", StringComparison.Ordinal))
+            .ShouldBe(
+                [
+                    $"Information Doação aceita: {id}, campanha {campanha}, doador {new JsonWebToken(_doador).Subject}",
+                    $"Information Evento de doação publicado: {eventId}, correlação \"{correlationId}\"",
+                ],
+                ignoreOrder: true);
+        api.Logs.Eventos
+            .Where(evento => $"{evento.RenderMessage()} {string.Join(' ', evento.Properties)} {evento.Exception}"
+                .Contains(valor, StringComparison.Ordinal))
+            .ShouldBeEmpty();
     }
 
     private async Task DeveRecusarSemGravarAsync(Guid campanha, HttpStatusCode status, string detalhe)
@@ -121,6 +225,26 @@ public sealed class DoacoesTests(ApiFixture api) : IAsyncLifetime
     {
         (await _banco.ContarAsync(BancoDeDoacoes.ContarDoacoes)).ShouldBe(0);
         (await _banco.ContarAsync(BancoDeDoacoes.ContarOutbox)).ShouldBe(0);
+    }
+
+    private Task EsperarOutboxVazioAsync() =>
+        Esperar.AteAsync(async () => await _banco.ContarAsync(BancoDeDoacoes.ContarPendentes) == 0, Limite);
+
+    private async Task<BasicGetResult> ReceberAsync()
+    {
+        await using var conexao = await api.ConectarAoRabbitMqAsync();
+        await using var canal = await conexao.CreateChannelAsync();
+        return await canal.ReceberDoacaoAsync(Limite);
+    }
+
+    private async Task<DoacaoRecebidaEvent> LerEventoAsync() =>
+        DoacaoRecebidaSerializer.Desserializar((await ReceberAsync()).Body.Span);
+
+    private async Task<decimal> LerTotalDoPainelAsync()
+    {
+        using var painel = JsonDocument.Parse(await api.Cliente.GetStringAsync(ClienteDeCampanhas.RotaDoPainel));
+        return painel.RootElement.GetProperty("itens").EnumerateArray().ShouldHaveSingleItem()
+            .GetProperty("valorTotalArrecadado").GetDecimal();
     }
 
     private AppDbContext CriarContexto(params IInterceptor[] interceptadores)
