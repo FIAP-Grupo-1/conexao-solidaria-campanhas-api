@@ -91,7 +91,7 @@ public sealed class Campanha
 
     private static string ValidarTitulo(string? valor)
     {
-        var titulo = valor?.Trim() ?? "";
+        var titulo = (valor ?? throw new CampoObrigatorioException("titulo")).Trim();
         return titulo.Length is < TituloMinimo or > TituloMaximo || titulo.Any(NaoCabeNoTitulo)
             ? throw new TituloInvalidoException()
             : titulo;
@@ -105,7 +105,7 @@ public sealed class Campanha
 
     private static string ValidarDescricao(string? valor)
     {
-        var descricao = valor?.Trim() ?? "";
+        var descricao = (valor ?? throw new CampoObrigatorioException("descricao")).Trim();
         return descricao.Length is < DescricaoMinima or > DescricaoMaxima
             || descricao.Any(caractere => char.IsControl(caractere) && caractere is not ('\r' or '\n' or '\t'))
             ? throw new DescricaoInvalidaException()

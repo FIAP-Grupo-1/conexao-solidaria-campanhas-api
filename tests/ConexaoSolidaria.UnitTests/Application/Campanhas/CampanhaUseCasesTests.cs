@@ -46,7 +46,7 @@ public sealed class CampanhaUseCasesTests
     public async Task Criar_QuandoInvalida_NaoDeveGravar()
     {
         await Should.ThrowAsync<TituloInvalidoException>(() => new CriarCampanhaUseCase(_repositorio, _relogio)
-            .ExecuteAsync(Valida with { Titulo = null }, CancellationToken.None));
+            .ExecuteAsync(Valida with { Titulo = "ab" }, CancellationToken.None));
 
         await _repositorio.DidNotReceiveWithAnyArgs().AdicionarAsync(default!, default);
     }
@@ -79,7 +79,7 @@ public sealed class CampanhaUseCasesTests
     {
         var campanha = Guardar();
 
-        await Should.ThrowAsync<TituloInvalidoException>(() => Editar(campanha.Id, Valida with { Titulo = null }));
+        await Should.ThrowAsync<TituloInvalidoException>(() => Editar(campanha.Id, Valida with { Titulo = "ab" }));
 
         await _repositorio.DidNotReceiveWithAnyArgs().AtualizarAsync(default!, default);
     }

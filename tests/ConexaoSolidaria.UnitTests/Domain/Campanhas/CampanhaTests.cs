@@ -27,11 +27,11 @@ public sealed class CampanhaTests
     // Cada caso muda um campo só em relação a dados válidos.
     private static readonly Dictionary<string, Caso> Invalidos = new()
     {
-        ["título nulo"] = new(d => d with { Titulo = null }, typeof(TituloInvalidoException), Titulo),
+        ["título ausente"] = Ausente(d => d with { Titulo = null }, "titulo"),
         ["título curto depois do Trim"] = new(d => d with { Titulo = "  ab  " }, typeof(TituloInvalidoException), Titulo),
         ["título com 151"] = new(d => d with { Titulo = new string('a', 151) }, typeof(TituloInvalidoException), Titulo),
         ["título com quebra de linha"] = new(d => d with { Titulo = "abc\ndef" }, typeof(TituloInvalidoException), Titulo),
-        ["descrição nula"] = new(d => d with { Descricao = null }, typeof(DescricaoInvalidaException), Descricao),
+        ["descrição ausente"] = Ausente(d => d with { Descricao = null }, "descricao"),
         ["descrição só com espaços"] = new(d => d with { Descricao = "   " }, typeof(DescricaoInvalidaException), Descricao),
         ["descrição com 2001"] =
             new(d => d with { Descricao = new string('a', 2001) }, typeof(DescricaoInvalidaException), Descricao),
