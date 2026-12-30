@@ -1,0 +1,200 @@
+# CD: publica a imagem no ECR e troca a versão no EKS. Em PR quem gera a imagem é o ci.yml.
+#
+# - push na main: publica sha-<commit>.
+# - push de tag v*: publica a tag de release (use esta em produção).
+# - antes de publicar, roda os testes de unidade e de integração; se falharem, nada sai.
+# - depois do push, o job deploy troca a imagem no EKS (rolling update). Com o cluster
+#   desligado ou sem o deployment, o deploy é pulado, sem falhar.
+#
+# Só roda quando a variável de repositório AWS_ROLE_ARN existe (Settings > Secrets and
+# variables > Actions > Variables). Sem ela, os jobs aparecem como pulados e a main não
+# fica vermelha enquanto a infraestrutura não estiver pronta.
+#
+# Credenciais: OIDC com a role de AWS_ROLE_ARN. Nenhuma access key fica no GitHub. O que
+# precisa existir na AWS e no Kubernetes está em docs/cd-infraestrutura.md.
+name: ecr-push
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ecr-push-${{ github.ref }}
+  cancel-in-progress: false
+
+# Estes nomes precisam ser iguais aos da infraestrutura (ECR, EKS e manifestos do Kubernetes).
+env:
+  AWS_REGION: us-east-1
+  ECR_REPOSITORY: conexao-solidaria/campanhas-api
+  DOCKERFILE: src/ConexaoSolidaria.API/Dockerfile
+  EKS_CLUSTER: conexao-solidaria
+  K8S_NAMESPACE: conexao-solidaria
+  K8S_DEPLOYMENT: campanhas-api
+  K8S_CONTAINER: campanhas-api
+
+jobs:
+  test:
+    name: Testes antes de publicar
+    if: vars.AWS_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+
+      - name: Restaurar
+        run: dotnet restore ConexaoSolidaria.slnx
+
+      - name: Compilar
+        run: dotnet build ConexaoSolidaria.slnx -c Release --no-restore
+
+      - name: Testes de unidade
+        run: dotnet test tests/ConexaoSolidaria.UnitTests -c Release --no-build
+
+      - name: Testes de integração
+        run: dotnet test tests/ConexaoSolidaria.IntegrationTests -c Release --no-build
+
+  push:
+    name: Build e push no ECR
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # necessário para o OIDC
+    # Só a tag: o registry leva o ID da conta, e o GitHub descarta output de job que
+    # contenha valor mascarado. O job deploy remonta o endereço da imagem.
+    outputs:
+      tag: ${{ steps.tag.outputs.value }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Definir a tag da imagem
+        id: tag
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            echo "value=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2.1.7
+
+      # Com tags IMMUTABLE no ECR, um re-run do mesmo commit falharia no push. Se a tag já
+      # existe, a imagem publicada é a deste commit e não há o que fazer.
+      - name: Conferir se a tag já existe no ECR
+        id: exists
+        env:
+          TAG: ${{ steps.tag.outputs.value }}
+        run: |
+          if out=$(aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$TAG" 2>&1); then
+            echo "::notice::$ECR_REPOSITORY:$TAG já existe no ECR; push ignorado."
+            echo "value=true" >> "$GITHUB_OUTPUT"
+          elif grep -q ImageNotFoundException <<< "$out"; then
+            echo "value=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "$out" >&2
+            exit 1
+          fi
+
+      - name: Build e push
+        if: steps.exists.outputs.value == 'false'
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ steps.tag.outputs.value }}
+        run: |
+          docker build -f "$DOCKERFILE" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "### Imagem publicada" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`$IMAGE\`" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy no EKS
+    needs: push
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # necessário para o OIDC
+    steps:
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Conferir se o cluster está ligado
+        id: cluster
+        run: |
+          if out=$(aws eks describe-cluster --name "$EKS_CLUSTER" --query cluster.status --output text 2>&1); then
+            if [ "$out" = "ACTIVE" ]; then
+              echo "up=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::warning::Cluster $EKS_CLUSTER com status $out; deploy pulado."
+              echo "up=false" >> "$GITHUB_OUTPUT"
+            fi
+          elif grep -q ResourceNotFoundException <<< "$out"; then
+            echo "::notice::Cluster $EKS_CLUSTER desligado; deploy pulado (a imagem já está no ECR)."
+            echo "up=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "$out" >&2
+            exit 1
+          fi
+
+      - name: Configurar o kubectl
+        if: steps.cluster.outputs.up == 'true'
+        env:
+          TAG: ${{ needs.push.outputs.tag }}
+        run: |
+          aws eks update-kubeconfig --name "$EKS_CLUSTER" --region "$AWS_REGION"
+          account=$(aws sts get-caller-identity --query Account --output text)
+          echo "IMAGE=$account.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY:$TAG" >> "$GITHUB_ENV"
+
+      # --ignore-not-found: só a ausência do deployment pula o deploy. Falta de permissão ou
+      # de rede continua sendo erro.
+      - name: Conferir se o deployment existe
+        id: target
+        if: steps.cluster.outputs.up == 'true'
+        run: |
+          found=$(kubectl get "deployment/$K8S_DEPLOYMENT" -n "$K8S_NAMESPACE" --ignore-not-found -o name)
+          if [ -n "$found" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::deployment/$K8S_DEPLOYMENT não existe em $K8S_NAMESPACE; aplique os manifestos do Kubernetes. Deploy pulado."
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Para não ter queda, o deployment precisa de maxUnavailable: 0 e de readiness probe em
+      # /health/ready. Se o pod novo não ficar pronto, o job falha no rollout status.
+      - name: Atualizar a imagem e aguardar o rollout
+        if: steps.target.outputs.exists == 'true'
+        run: |
+          kubectl set image "deployment/$K8S_DEPLOYMENT" "$K8S_CONTAINER=$IMAGE" -n "$K8S_NAMESPACE"
+          kubectl annotate "deployment/$K8S_DEPLOYMENT" -n "$K8S_NAMESPACE" --overwrite \
+            kubernetes.io/change-cause="GitHub Actions $GITHUB_SHA ($IMAGE)"
+          kubectl rollout status "deployment/$K8S_DEPLOYMENT" -n "$K8S_NAMESPACE" --timeout=5m
+
+      - name: Resumo do deploy
+        if: always() && steps.target.outputs.exists == 'true'
+        run: |
+          {
+            echo "### Deploy no EKS"
+            echo "Imagem: \`$IMAGE\`"
+            echo '```'
+            kubectl get pods -n "$K8S_NAMESPACE" -l "app=$K8S_DEPLOYMENT" -o wide
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

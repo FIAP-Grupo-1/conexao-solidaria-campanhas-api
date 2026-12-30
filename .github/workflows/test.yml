@@ -1,0 +1,78 @@
+# Complementa o ci.yml, que já compila, roda os testes de unidade e gera a imagem. Aqui
+# ficam os testes que precisam de containers: os de integração e o smoke test da API.
+name: Testes com containers
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integracao:
+    name: Testes de integração
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # O PostgreSQL e o RabbitMQ são criados pelos próprios testes via Testcontainers (o
+    # runner já tem Docker).
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+
+      - name: Restaurar
+        run: dotnet restore ConexaoSolidaria.slnx
+
+      - name: Compilar
+        run: dotnet build ConexaoSolidaria.slnx -c Release --no-restore
+
+      - name: Testes de integração
+        run: dotnet test tests/ConexaoSolidaria.IntegrationTests -c Release --no-build
+
+  smoke:
+    name: Smoke test do docker compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Gerar senhas descartáveis (nenhuma fica no repositório)
+        run: |
+          for nome in POSTGRES_PASSWORD RABBITMQ_PASSWORD JWT_KEY GESTOR_PASSWORD; do
+            valor=$(openssl rand -hex 32)
+            echo "::add-mask::$valor"
+            echo "$nome=$valor" >> "$GITHUB_ENV"
+          done
+          echo "GESTOR_EMAIL=gestor@example.com" >> "$GITHUB_ENV"
+
+      # O mesmo docker-compose.yml do README: se ele quebrar, o PR avisa.
+      - name: Subir a API, o PostgreSQL e o RabbitMQ
+        run: docker compose up -d --build --wait --wait-timeout 180
+
+      # O painel é público e lê o banco: 200 nele confirma a API, as migrations e o PostgreSQL.
+      - name: Consultar a API
+        run: |
+          for rota in /health/ready /api/v1/painel/campanhas; do
+            status=000
+            for _ in $(seq 1 30); do
+              status=$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:8080$rota" || true)
+              [ "$status" = "200" ] && break
+              sleep 2
+            done
+            if [ "$status" != "200" ]; then
+              echo "::error::GET $rota não respondeu 200 (último status: $status)."
+              exit 1
+            fi
+            echo "GET $rota respondeu 200"
+          done
+
+      - name: Mostrar os logs
+        if: always()
+        run: docker compose logs --no-color || true
