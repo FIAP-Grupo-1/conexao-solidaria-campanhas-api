@@ -255,8 +255,21 @@ dotnet test tests/ConexaoSolidaria.IntegrationTests   # exige Docker
 dotnet test tests/ConexaoSolidaria.UnitTests -p:CollectCoverage=true   # falha abaixo de 80% em Domain ou Application
 ```
 
-A cada push na `main` e em cada pull request, o [CI](.github/workflows/ci.yml) compila a solução, roda os testes de unidade e
-gera a imagem Docker. Os testes de integração ficam para a execução local.
+## CI/CD
+
+| Workflow | Quando roda | O que faz |
+|---|---|---|
+| [`ci.yml`](.github/workflows/ci.yml) | pull request e push na `main` | compila, roda os testes de unidade e gera a imagem Docker |
+| [`test.yml`](.github/workflows/test.yml) | pull request | testes de integração e smoke test do `docker compose` |
+| [`lint.yml`](.github/workflows/lint.yml) | pull request | roda o `dotnet format` e envia a correção para a branch do PR |
+| [`security.yml`](.github/workflows/security.yml) | pull request, push na `main` e toda segunda | relatório de pacotes NuGet, imagem, segredos e CodeQL |
+| [`ecr-push.yml`](.github/workflows/ecr-push.yml) | push na `main` e tag `v*` | testa, publica a imagem no ECR e atualiza o EKS |
+
+O `ecr-push.yml` fica pulado até existir a variável de repositório `AWS_ROLE_ARN`. O que falta criar na AWS e no Kubernetes para
+ligá-lo está em [docs/cd-infraestrutura.md](docs/cd-infraestrutura.md).
+
+Quando o `lint.yml` envia uma correção, rode `git pull` antes de continuar. O CI não roda de novo para esse commit, só no
+próximo push.
 
 ## Métricas
 
